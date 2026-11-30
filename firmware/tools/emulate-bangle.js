@@ -11,6 +11,7 @@
  *   node firmware/tools/emulate-bangle.js <chemin/vers/EspruinoWebIDE/emu>
  */
 const fs = require("fs"), path = require("path");
+const K = require("../common/kccommon.js");
 
 const APP = path.resolve(__dirname, "../bangle/keepclose");
 const meta = JSON.parse(fs.readFileSync(path.join(APP, "metadata.json"), "utf8"));
@@ -28,7 +29,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     check("fichiers installés : " + files.length + "/" + meta.storage.length, files.length === meta.storage.length, files);
 
     // ── Interception du matériel absent de l'émulateur ──────────────────────
-    await noErrors("interception BLE / vibreur",
+    await noErrors("interception BLE / vibreur / bouton",
       'global.T={buzz:[],adv:null,scan:null};' +
       'NRF.setScan=function(cb){T.scan=cb;};' +
       'NRF.setAdvertising=function(d,o){T.adv=o;};' +
@@ -53,21 +54,29 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     check("3 vibrations de confirmation", JSON.stringify(await evalJSON("T.buzz.slice(0,3)")) === "[100,100,100]");
     check("keepclose.json persisté", (await evalJSON('require("Storage").readJSON("keepclose.json").paired')).length === 1);
 
-    // ── Alerte : balise à 2 m ───────────────────────────────────────────────
-    const at = (d) => Math.round(-61 - 20 * Math.log10(d));
-    await send("T.buzz=[];var iv=setInterval(function(){" + frame(at(2)) + "},100)");
+    // ── Alerte : balise à 8 m (périmètre par défaut 5 m)──────────────────────────────────────────────
+    const at = (d) => Math.round(K.C.P1M - 10 * K.C.PATH_LOSS_N * Math.log10(d));
+    await send("T.buzz=[];var iv=setInterval(function(){" + frame(at(8)) + "},100)");
     await sleep(4000);
-    check("état 'out' à 2 m", (await evalJSON("KC.status()")) === "out");
+    check("état 'out' à 8 m", (await evalJSON("KC.status()")) === "out");
     check("vibrations d'alerte 200 ms", (await evalJSON("T.buzz.filter(function(m){return m==200}).length")) >= 2);
     check("trame bracelet : balise en alerte publiée",
       JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify([0x4B, 0x43, 1].concat(await evalJSON('(function(c){return [c&255,c>>8,0,0]})(KCC.crc16("' + TAG + '"))'))));
     check("advertising whenConnected", (await evalJSON("T.adv.whenConnected")) === true);
 
-    // ── Double tap → snooze ─────────────────────────────────────────────────
-    await noErrors("double tap", 'Bangle.emit("tap",{double:true,dir:"front"})', 300);
+    // ── Bouton physique (D7) ────────────────────────────────────────────────
+    check("les vibrations seules ne déclenchent aucune action", (await evalJSON('KC.core.nextAction(Date.now())')) === "snoozed");
+    await emu.press();
+    check("bouton pendant l'alerte → sourdine", (await evalJSON('KC.core.nextAction(Date.now())')) === "ring");
     await send("T.buzz=[]");
     await sleep(2500);
     check("silence après snooze", (await evalJSON("T.buzz.length")) === 0);
+    await send("T.buzz=[]");
+    await emu.press();
+    check("bouton hors alerte : aucune action", (await evalJSON("[T.buzz.length, T.adv.manufacturerData[5]]")).join() === "0,0");
+    await noErrors("sonnerie (action depuis l'app)", "KC.action()", 300);
+    await emu.press();
+    check("bouton pendant la sonnerie : arrêt", (await evalJSON("T.adv.manufacturerData[5]")) === 0);
     await send("clearInterval(iv)");
 
     // ── Widget, app, réglages ───────────────────────────────────────────────
@@ -76,12 +85,15 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     screenshot("1-app-alerte-snoozee");
     await noErrors("app : bouton d'action tactile", 'Bangle.emit("touch",1,{x:88,y:160,type:0})', 400);
     await noErrors("app : bouton d'action → sonnerie", "0", 300);
+    check("app ouverte : le code boot ne double pas l'action", (await evalJSON("KC.appOpen")) === true);
     screenshot("2-app-apres-action");
     await noErrors("app : vue débogage", 'Bangle.emit("swipe",1,0)', 400);
     screenshot("3-app-debug");
     await noErrors("réglages ouverts depuis l'app (haut de l'écran)", 'Bangle.emit("touch",1,{x:88,y:30,type:0})', 1500);
     screenshot("4-reglages");
     await noErrors("réglages : mode Ti Poucet", 'KC.setMode("trail")', 300);
+    await noErrors("réglages : périmètre 2 m", "KC.setPerimeter(2)", 300);
+    check("périmètre persisté", (await evalJSON("KC.core.toJSON().perimeter")) === 2);
     check("mode Ti Poucet persisté", (await evalJSON("KC.core.toJSON().mode")) === "trail");
     await noErrors("réglages : désactivation", "KC.setEnabled(false)", 300);
     check("état 'off', plus de trame KC", (await evalJSON("[KC.status(), T.adv.manufacturerData===undefined]")).join() === "off,true");

@@ -110,6 +110,15 @@
     return res;
   };
 
+  // Bouton physique (D7) : hors de l'app, il n'agit que pendant une alerte ou une sonnerie ;
+  // le reste du temps il garde son rôle système. Dans l'app (KC.appOpen), c'est l'app qui le gère.
+  // Pas de double tap : le vibreur déclenche l'accéléromètre (faux doubles taps constatés).
+  function onButton() {
+    if (KC.appOpen) return;
+    var next = core.nextAction(Date.now());
+    if (next === "snoozed" || next === "ringCancelled") KC.action();
+  }
+
   KC.setEnabled = function (on) {
     core.setEnabled(on);
     if (on) startScan(); else { NRF.setScan(); setAlert(false); }
@@ -117,6 +126,7 @@
     KC.emit("change");
   };
   KC.setMode = function (m) { core.setMode(m); tick(); KC.emit("change"); };
+  KC.setPerimeter = function (m) { core.setPerimeter(m); tick(); KC.emit("change"); };
   KC.newTrip = function () { core.newTrip(); tick(); KC.emit("change"); };
   KC.forget  = function () { core.forget(); tick(); KC.emit("change"); };
   KC.list    = function () { return core.list(Date.now()); };
@@ -125,6 +135,6 @@
   if (core.state.enabled) startScan();
   setInterval(tick, TICK_MS);
   setInterval(watchdog, WATCHDOG_MS);
-  Bangle.on("tap", function (e) { if (e.double) KC.action(); });
+  setWatch(onButton, BTN1, { repeat: true, edge: "rising", debounce: 50 });
   tick();
 })();

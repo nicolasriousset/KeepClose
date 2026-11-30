@@ -15,10 +15,10 @@ const OWN = K.crc16(BRACELET);
 const rssiAt = (d) => C.P1M - 10 * C.PATH_LOSS_N * Math.log10(d);
 const tagFrame = (owner) => ({ type: C.TYPE_TAG, owner: owner || 0 });
 
-// Bracelet avec balises déjà appairées, mesures stabilisées à la distance donnée
+// Bracelet avec balises déjà appairées. Périmètre N.I.C.O. de 0,5 m (seuils 0,45 / 0,55 m) sauf mention contraire
 function bracelet(paired, opts) {
   const events = [];
-  const b = K.createBracelet(OWN, Object.assign({ paired }, opts || {}), (e, d) => events.push([e, d]));
+  const b = K.createBracelet(OWN, Object.assign({ paired, perimeter: 0.5 }, opts || {}), (e, d) => events.push([e, d]));
   b.events = events;
   return b;
 }
@@ -62,9 +62,9 @@ test("trames étrangères rejetées", () => {
 
 // ── 2.3 Registre : EMA, distance, vivacité, hystérésis ───────────────────────
 
-test("première mesure à -61 dBm → 1,0 m", () => {
+test("première mesure au RSSI de référence P1M → 1,0 m", () => {
   const b = bracelet([TAG_A]);
-  b.onTagFrame(TAG_A, -61, tagFrame(OWN), 0);
+  b.onTagFrame(TAG_A, C.P1M, tagFrame(OWN), 0);
   assert.equal(b.list(0)[0].dist, 1.0);
 });
 
@@ -103,6 +103,71 @@ test("hystérésis propre à chaque balise", () => {
   const l = b.list(t);
   assert.equal(l.find((x) => x.addr === TAG_A).out, true);
   assert.equal(l.find((x) => x.addr === TAG_B).out, false);
+});
+
+test("périmètre par défaut : 5 m (sortie au-delà de 5,5 m, retour sous 4,5 m)", () => {
+  const b = K.createBracelet(OWN, { paired: [TAG_A] });
+  assert.equal(b.toJSON().perimeter, 5);
+  let t = feed(b, TAG_A, 3, 0, 60);
+  assert.equal(b.status(t), "ok");
+  t = feed(b, TAG_A, 5.2, t, 80);
+  assert.equal(b.status(t), "ok", "5,2 m : encore à portée");
+  t = feed(b, TAG_A, 7, t, 80);
+  assert.equal(b.status(t), "out");
+  t = feed(b, TAG_A, 4.8, t, 80);
+  assert.equal(b.status(t), "out", "4,8 m : hystérésis");
+  t = feed(b, TAG_A, 4, t, 80);
+  assert.equal(b.status(t), "ok");
+});
+
+test("périmètre réglable, persisté, valeur inconnue → défaut", () => {
+  const b = bracelet([TAG_A]);
+  b.setPerimeter(2);
+  assert.equal(b.toJSON().perimeter, 2);
+  assert.deepEqual(b.events.pop(), ["persist", b.toJSON()]);
+  const b2 = K.createBracelet(OWN, JSON.parse(JSON.stringify(b.toJSON())));
+  assert.equal(b2.toJSON().perimeter, 2);
+  b2.setPerimeter(3);
+  assert.equal(b2.toJSON().perimeter, C.PERIMETER_M);
+  assert.equal(K.createBracelet(OWN, { perimeter: "x" }).toJSON().perimeter, C.PERIMETER_M);
+});
+
+test("périmètres de test 10 et 20 m acceptés", () => {
+  const b = bracelet([TAG_A]);
+  b.setPerimeter(10);
+  assert.equal(b.toJSON().perimeter, 10);
+  b.setPerimeter(20);
+  assert.equal(b.toJSON().perimeter, 20);
+  let t = feed(b, TAG_A, 15, 0, 80);
+  assert.equal(b.status(t), "ok", "15 m dans un périmètre de 20 m");
+});
+
+test("affichage : distance hors périmètre, puis dernière estimation et ancienneté quand la balise est perdue", () => {
+  const b = bracelet([TAG_A, TAG_B]);
+  let t = feed(b, TAG_A, 2, 0, 80);
+  let a = b.list(t).find((x) => x.addr === TAG_A);
+  assert.ok(a.out && Math.abs(a.dist - 2) < 0.05, "hors du périmètre mais reçue : distance connue");
+  a = b.list(t + 12000).find((x) => x.addr === TAG_A);
+  assert.equal(a.dist, null, "plus reçue depuis 12 s");
+  assert.ok(Math.abs(a.lastDist - 2) < 0.05);
+  assert.equal(a.age, 12100);
+  const never = b.list(t).find((x) => x.addr === TAG_B);
+  assert.equal(never.lastDist, null, "jamais mesurée");
+  assert.equal(never.age, null);
+});
+
+test("levée du snooze au retour sous périmètre × 0,9", () => {
+  const b = bracelet([TAG_A], { perimeter: 2 });
+  let t = feed(b, TAG_A, 1, 0, 60);
+  t = feed(b, TAG_A, 4, t, 80);
+  b.tick(t);
+  assert.equal(b.action(t), "snoozed");
+  t = feed(b, TAG_A, 1.9, t, 80);
+  b.tick(t);
+  assert.equal(b.list(t)[0].snoozed, true, "1,9 m : toujours en sourdine");
+  t = feed(b, TAG_A, 1.5, t, 80);
+  b.tick(t);
+  assert.equal(b.list(t)[0].snoozed, false);
 });
 
 // ── 2.4 Appairage ────────────────────────────────────────────────────────────

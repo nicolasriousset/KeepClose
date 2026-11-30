@@ -66,6 +66,14 @@ function start(EMU, script) {
       return out;
     },
 
+    // Appui réel sur le bouton physique (broche BTN1 = 17 sur Bangle.js 2) : passe par setWatch et l'anti-rebond
+    async press(pin = 17, holdMs = 150) {
+      ctx.hwSetPinValue(pin, 1); ctx.jsTransmitPinEvent(pin);
+      await sleep(holdMs); ctx.jsIdle();
+      ctx.hwSetPinValue(pin, 0); ctx.jsTransmitPinEvent(pin);
+      await sleep(200); ctx.jsIdle();
+    },
+
     // Écrit un fichier local dans le Storage de l'émulateur
     async upload(name, file) {
       const b64 = fs.readFileSync(file).toString("base64");

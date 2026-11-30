@@ -35,7 +35,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
       'global.analogWrite=function(p,v,o){T.pwm.push([String(p),v,o&&o.freq]);T.piezo=true;};' +
       'global.digitalWrite=function(p,v){if(p==D1&&!v)T.piezo=false;};' +
       'global.setWatch=function(cb,pin,o){T.btn=cb;T.btnOpts=o;};' +
-      'NRF.setAdvertising=function(d,o){T.adv=o;};' +
+      'NRF.setAdvertising=function(d,o){T.adv=o;};NRF.setTxPower=function(p){T.tx=p;};' +
       'NRF.setScan=function(cb,o){T.scanCb=cb||T.scanCb;T.scanning=!!cb;if(cb)T.scanOpts=o;};' +
       'NRF.getAddress=function(){return ' + JSON.stringify(TAG_ADDR) + ';};' +
       'NRF.getSecurityStatus=function(){return {connected:false};};' +
@@ -47,6 +47,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     check("trame balise neuve : KC type 2, propriétaire 0",
       JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0)));
     check("advertising 500 ms", (await evalJSON("T.adv.interval")) === 500);
+    check("puissance d'émission +4 dBm", (await evalJSON("T.tx")) === 4);
     check("bouton : anti-rebond 50 ms, front montant", JSON.stringify(await evalJSON("T.btnOpts")) === JSON.stringify({ edge: "rising", debounce: 50, repeat: true }));
     check("CRC de la balise identique Node / Espruino", (await evalJSON("ownCrc")) === OWN);
 

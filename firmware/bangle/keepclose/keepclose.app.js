@@ -1,7 +1,7 @@
 /*
  * KeepClose — app plein écran
  *   Haut     : mode, batterie de la montre, balises triées par distance
- *   Bas      : grand bouton d'action (identique au double tap et à BTN1)
+ *   Bas      : grand bouton d'action (identique à BTN1)
  *   Glisser ← → : bascule vue normale / vue débogage RSSI (calibration)
  *   Toucher le haut de l'écran : réglages
  */
@@ -9,12 +9,18 @@ Bangle.loadWidgets();
 Bangle.drawWidgets();
 
 if (!global.KC) { E.showMessage("KeepClose inactif\nRedemarrer la montre"); throw "KC absent"; }
+KC.appOpen = true;  // le bouton est géré ici : le code boot ne doit pas doubler l'action
 
 var debug = false, inMenu = false;
 var R = Bangle.appRect;
 var ACTION_Y = R.y + R.h - 50;
 
-function fmtDist(b) { return b.dist === null ? "hors portee" : b.dist.toFixed(1) + " m"; }
+// Distance estimée ; balise perdue : dernière estimation + secondes depuis la dernière trame
+function fmtDist(b) {
+  if (b.dist !== null) return b.dist.toFixed(1) + " m";
+  if (b.lastDist === null || b.lastDist === undefined) return "hors portee";
+  return "~" + b.lastDist.toFixed(1) + "m " + Math.round(b.age / 1000) + "s";
+}
 
 function flags(b) {
   return (b.ringing ? " SON" : "") + (b.snoozed ? " zZ" : "") + (b.reached ? " OK" : "");

@@ -14,7 +14,7 @@ Le prototype KeepClose v2 tourne sur deux modules Seeed XIAO BLE nRF52840 câbl�
 - **Portage du comportement existant** :
   - appairage par contact (RSSI ≥ seuil pendant 3 s) et désappairage automatique quand la balise appartient à un autre bracelet ;
   - estimation de distance avec lissage EMA et hystérésis ;
-  - mode **N.I.C.O.** : vibration quand une balise sort du périmètre ; une action unique annule la sonnerie, met l'alerte en sourdine (snooze) ou fait sonner la balise la plus proche ; levée automatique du snooze au retour dans le périmètre ;
+  - mode **N.I.C.O.** : vibration quand une balise sort du périmètre, réglable de 0,5 à 20 m (5 m par défaut) ; une action unique annule la sonnerie, met l'alerte en sourdine (snooze) ou fait sonner la balise la plus proche ; levée automatique du snooze au retour dans le périmètre ;
   - mode **Ti Poucet** : la balise non atteinte la plus proche sonne, et une balise est mise en sourdine quand on l'atteint ;
   - le choix entre les deux modes se fait dans les réglages de l'app Bangle (sur le XIAO, il fallait recompiler).
 - **Protocole BLE redéfini** (**BREAKING** : incompatible avec les modules XIAO).
@@ -22,7 +22,7 @@ Le prototype KeepClose v2 tourne sur deux modules Seeed XIAO BLE nRF52840 câbl�
   - La commande de sonnerie et l'alerte passent **uniquement par l'advertising** du bracelet. Le service GATT « ring », déclaré sur le XIAO mais jamais utilisé, est supprimé.
 - **Adaptations imposées par le matériel** :
   - sur le Puck, LEDs en flash bref au lieu d'un allumage continu, et scan BLE à rapport cyclique réduit, tous deux pour préserver la CR2032 ;
-  - sur la Bangle, le geste d'action passe par un **double tap** sur la montre, car le bouton physique est réservé au système en arrière-plan ;
+  - sur la Bangle, le geste d'action passe par le **bouton physique**, pendant une alerte ou une sonnerie et dans l'app. Le reste du temps, le bouton garde son rôle système. Le double tap, envisagé d'abord, se déclenche tout seul avec le vibreur ;
   - la mesure de batterie utilise l'API Espruino.
 - **Petits ajouts** liés à la nouvelle interface :
   - action « Nouveau trajet » en Ti Poucet, pour réinitialiser les snoozes (c'était un TODO du code XIAO) ;

@@ -1,0 +1,4 @@
+0.01: Première version : surveillance N.I.C.O. et Ti Poucet, widget, app, réglages
+0.02: Geste d'action sur le bouton physique (le double tap se déclenchait avec le vibreur), calibration RSSI mesurée, périmètre N.I.C.O. réglable (5 m par défaut)
+0.03: Périmètres de test 10 et 20 m ; balise perdue : dernière distance estimée et ancienneté affichées en rouge
+0.04: Calibration ajustée pour la balise émettant à +4 dBm (P1M −72 dBm)

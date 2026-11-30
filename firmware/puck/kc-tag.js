@@ -19,6 +19,7 @@ var PIEZO_B = D2;
 var PIEZO_FREQ = 4000;
 
 var ADV_INTERVAL_MS = 500;
+var TX_POWER_DBM    = 4;     // maximum du nRF52832 : +4 dB de marge de portée (0 dBm par défaut)
 var CYCLE_MS        = 2500;  // période du cycle scan + flash
 var SCAN_WINDOW_MS  = 600;   // fenêtre d'écoute du bracelet dans chaque cycle
 var FLASH_MS        = 40;
@@ -54,6 +55,7 @@ function setAdvertising() {
     manufacturerData: KCC.encodeTag(tag.state.owner),
     interval: ADV_INTERVAL_MS
   });
+  NRF.setTxPower(TX_POWER_DBM);  // réappliquée après chaque setAdvertising
 }
 
 function onDevice(d) {

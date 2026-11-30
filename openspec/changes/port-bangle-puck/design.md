@@ -86,14 +86,23 @@ Les deux côtés scannent avec un filtre `manufacturerData: {0xFFFF: {}}`, puis 
 
 ### D6 — Scan : continu sur la Bangle, intermittent sur le Puck
 - **Bangle** : scan passif continu avec le filtre. La batterie de la montre est rechargeable. L'objectif est d'au moins 2 jours d'autonomie, à mesurer ; le rapport cyclique est réglable (constante) si l'objectif n'est pas atteint.
-- **Puck** : scan passif dans une fenêtre d'environ 600 ms toutes les 2,5 s (`setInterval`, puis `NRF.setScan` et `NRF.setScan()` pour arrêter). La latence est inférieure ou égale à 3 s, conformément à la spec `beacon-indicators`. L'advertising du Puck est réglé à 500 ms, avec la puissance d'émission par défaut.
+- **Puck** : scan passif dans une fenêtre d'environ 600 ms toutes les 2,5 s (`setInterval`, puis `NRF.setScan` et `NRF.setScan()` pour arrêter). La latence est inférieure ou égale à 3 s, conformément à la spec `beacon-indicators`. L'advertising du Puck est réglé à 500 ms, à la puissance d'émission maximale du nRF52832 (+4 dBm, contre 0 dBm par défaut). Ces 4 dB de marge limitent les pertes de trames vers 5 m, mesurées fréquentes à 0 dBm ; le surcoût ne porte que sur les émissions, faible devant le scan.
 
 *Alternative écartée* : scan continu sur le Puck. Il consomme plusieurs mA, ce qui épuiserait la CR2032 en quelques jours.
 
-### D7 — Geste d'action : double tap, avec le bouton dans l'app
-En arrière-plan, le bouton physique de la Bangle.js 2 est réservé au système : retour au lanceur, et réinitialisation sur appui long. Le code boot écoute donc `Bangle.on("tap")` et ne réagit qu'aux événements `double`. Dans l'app, `setWatch(BTN1)` et une grande zone tactile appellent aussi `KC.action()`.
+### D7 — Geste d'action : bouton physique pendant une alerte, et dans l'app
+Le code boot surveille `BTN1` (`setWatch`, front montant, anti-rebond de 50 ms). Il n'appelle `KC.action()` que si l'action prévue est « sourdine » ou « arrêt de la sonnerie », c'est-à-dire pendant une alerte vibrante ou une sonnerie N.I.C.O. Le reste du temps, le bouton garde son rôle système (ouvrir le lanceur, revenir au cadran). Dans l'app KeepClose, le bouton et une grande zone tactile déclenchent toute action, y compris « sonner la plus proche » et la pause Ti Poucet. L'app positionne `KC.appOpen` pour que le code boot ne double pas l'action.
 
-*Alternative écartée* : `setWatch(BTN1)` en arrière-plan. Il entre en conflit avec la navigation du système.
+*Choix initial abandonné : le double tap (`Bangle.on("tap")`, événements `double`).* Constat sur le matériel (2026-11-29, Bangle.js 2, firmware 2v27, écran verrouillé) :
+- le moteur de vibration secoue l'accéléromètre, qui signale des doubles taps **0,7 à 2,7 s après la fin** de chaque vibration ;
+- l'alerte vibrante active donc seule la sourdine. Ensuite, chaque vibration de confirmation relance l'action, et la montre boucle sans fin (« Sonner » / « Stop son », ou « aucune balise » en vibration courte puis longue) ;
+- des taps apparaissent aussi sans vibration, dans des directions aléatoires.
+
+Un masquage de 400 ms après chaque vibration a été essayé, sans succès. Il faudrait environ 3 s de masquage, incompatible avec une alerte qui vibre chaque seconde, et les faux positifs spontanés feraient taire l'alerte ou sonner la balise sans raison.
+
+*Limites acceptées* :
+- hors de l'app, la pause Ti Poucet et « sonner la plus proche » demandent d'ouvrir l'app KeepClose ;
+- pendant une alerte, l'appui sur le bouton depuis le cadran peut aussi ouvrir le lanceur (rôle système conservé) ; à vérifier sur la montre (tâche 4.4).
 
 ### D8 — Vibrations et sons non bloquants
 - Le motif « 200 ms par seconde » utilise `Bangle.buzz(200)` dans un `setInterval(1000)`, actif seulement pendant l'alerte.
@@ -106,10 +115,12 @@ Les LEDs du Puck (`LED1`, `LED2`, `LED3` : rouge, vert, bleu) sont actives à l'
 
 ### D10 — Calibration
 Les constantes RSSI sont les suivantes :
-- `P1M` : -61 sur XIAO ;
-- seuil d'appairage : -38 ;
-- seuils proche / éloigné : 0,45 / 0,55 m ;
+- `P1M` : −72 dBm et `n` : 1,4. Mesurés le 2026-11-30 avec une Bangle.js 2 au poignet et un Puck.js émettant à 0 dBm, sans obstacle : −60 / −67 / −75,6 / −82,3 / −85,6 dBm à 0,1 / 0,2 / 1 / 3 / 5 m, d'où P1M = −76, puis +4 dB pour le passage de l'émission à +4 dBm (à remesurer). Les valeurs XIAO (−61, n = 2) surestimaient les distances d'un facteur 2 à 10. Une seconde série le même jour donnait un RSSI inférieur d'environ 6 dB à toutes les distances (position du corps et de la montre) : l'estimation reste à ± un facteur 2 environ ;
+- seuil d'appairage : −38 (valeur XIAO, encore à mesurer) ;
+- périmètre N.I.C.O. réglable (0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut), avec des seuils proche / éloigné à périmètre × 0,9 / × 1,1 ;
 - seuil d'atteinte Ti Poucet : 1,0 m.
+
+À 5,5 m (seuil éloigné du périmètre par défaut), on attend environ −86 dBm, soit environ 10 dB de marge avant la limite de réception. La précision de l'estimation baisse avec la distance : à n = 1,4, une variation de 3 dB du RSSI lissé change la distance estimée d'environ 60 %. Le périmètre de 5 m est donc approximatif, et il est plus court quand le corps fait écran. À mesurer pendant la validation terrain. Les périmètres de 10 et 20 m servent surtout aux essais : leurs seuils éloignés (11 et 22 m) correspondent à environ −91 et −95 dBm, au bord de la limite de réception. À 20 m, l'alerte viendra le plus souvent de la perte des trames (6 s sans réception) plutôt que de la distance estimée.
 
 Elles vivent dans `kccommon`. L'app Bangle a un écran de débogage qui affiche le RSSI brut et lissé par balise, pour calibrer sans console. Les valeurs XIAO servent de point de départ et seront remplacées après mesure.
 
@@ -119,7 +130,7 @@ Les dossiers `firmware/scanner`, `firmware/tag` et `firmware/test`, ainsi que `f
 ## Risks / Trade-offs
 
 - **[Risque]** `whenConnected` ou `ble_advert` ne permettent pas d'émettre pendant une connexion Gadgetbridge sur le firmware Espruino installé. → **Atténuation** : un spike (tâche 1) le vérifie avant tout développement. En repli, on documente que Gadgetbridge doit être déconnecté, ou on implémente une écriture GATT ponctuelle vers la balise.
-- **[Risque]** Le double tap de l'accéléromètre de la Bangle.js 2 produit des faux positifs (gestes quotidiens) ou des faux négatifs. → **Atténuation** : vérification pendant le spike. Le seuil est réglable. En repli, on utilise un appui long sur l'écran tactile, ou un ouvreur rapide de l'app qui expose le bouton.
+- **[Risque, réalisé]** Le double tap de l'accéléromètre de la Bangle.js 2 produit des faux positifs, notamment provoqués par le vibreur. → **Repli appliqué** : bouton physique pendant une alerte ou une sonnerie, et dans l'app (D7).
 - **[Risque]** Une app installée par l'utilisateur appelle `NRF.setScan` et écrase le scan KeepClose. → **Atténuation** : le code boot vérifie toutes les 10 s qu'il reçoit encore des trames ou qu'il est toujours enregistré, et relance son scan. Ce point est documenté comme incompatibilité connue.
 - **[Risque]** L'autonomie de la CR2032 est insuffisante (pic de courant du piézo, scans). → **Atténuation** : mesure du courant moyen pendant la validation et réglage de la fenêtre et de la période de scan. Les sonneries étant bornées à 10 s en N.I.C.O., le coût reste limité.
 - **[Risque]** Le portage de la sonnerie Ti Poucet en « désignation continue » fait sonner la balise pendant tout le trajet. → **Trade-off accepté** : la balise sonne précisément pendant qu'on la cherche, et la pause du guidage permet de l'arrêter.

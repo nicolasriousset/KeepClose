@@ -14,16 +14,18 @@ var C = {
   TYPE_BRACELET:   0x01,
   TYPE_TAG:        0x02,
 
-  // Calibration RSSI — valeurs XIAO, à recalibrer sur Bangle.js 2 / Puck.js (tâche 5.1)
+  // Calibration RSSI — P1M et n mesurés sur Bangle.js 2 / Puck.js (tâche 5.1) ; PAIRING_RSSI encore hérité du XIAO
   PAIRING_RSSI:    -38,    // dBm, seuil "au contact"
   PAIRING_MS:      3000,   // durée de contact requise
-  P1M:             -61,    // RSSI à 1 m
-  PATH_LOSS_N:     2.0,
+  P1M:             -72,    // RSSI lissé à 1 m — mesuré −76 à 0 dBm (2026-11-30), +4 dB pour l'émission Puck à +4 dBm ; à remesurer
+  PATH_LOSS_N:     1.4,    // ajusté sur 0,1 / 0,2 / 1 / 3 / 5 m : −60 / −67 / −75,6 / −82,3 / −85,6 dBm
   EMA_ALPHA:       0.1,
 
   ALIVE_MS:        6000,   // balise vue récemment
-  NEAR_M:          0.45,   // retour à portée
-  FAR_M:           0.55,   // sortie de portée
+  PERIMETERS:      [0.5, 1, 2, 5, 10, 20],  // N.I.C.O. : périmètres proposés dans les réglages (m) ; 10 et 20 m proches de la limite de réception
+  PERIMETER_M:     5,      // périmètre par défaut
+  FAR_RATIO:       1.1,    // sortie de portée au-delà de périmètre × 1,1
+  NEAR_RATIO:      0.9,    // retour à portée en deçà de périmètre × 0,9
   REACHED_M:       1.0,    // Ti Poucet : balise atteinte
   RING_MS:         10000,  // N.I.C.O. : durée max d'une sonnerie
   TAG_STALE_MS:    6000,   // balise : trame bracelet périmée
@@ -93,6 +95,9 @@ exports.distance = function (rssi) {
 
 // ── Bracelet ─────────────────────────────────────────────────────────────────
 
+// Périmètre valide (l'une des valeurs proposées), sinon la valeur par défaut
+function validPerimeter(p) { return C.PERIMETERS.indexOf(p) >= 0 ? p : C.PERIMETER_M; }
+
 function listToSet(list) {
   var s = {};
   if (list) for (var i = 0; i < list.length; i++) s[list[i]] = true;
@@ -112,6 +117,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
   var s = {
     mode:      saved.mode === "trail" ? "trail" : "nico",
     enabled:   saved.enabled !== false,
+    perimeter: validPerimeter(saved.perimeter),
     paused:    !!saved.paused,
     paired:    listToSet(saved.paired),
     snoozed:   listToSet(saved.snoozed),
@@ -138,7 +144,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
   // Hystérésis par balise : FAR pour sortir, NEAR pour revenir
   function updateOut(b, now) {
     if (!measured(b, now)) b.out = true;
-    else b.out = b.out ? b.dist > C.NEAR_M : b.dist > C.FAR_M;
+    else b.out = b.out ? b.dist > s.perimeter * C.NEAR_RATIO : b.dist > s.perimeter * C.FAR_RATIO;
     return b.out;
   }
 
@@ -169,7 +175,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     state: s,
 
     toJSON: function () {
-      return { mode: s.mode, enabled: s.enabled, paused: s.paused,
+      return { mode: s.mode, enabled: s.enabled, paused: s.paused, perimeter: s.perimeter,
                paired: Object.keys(s.paired), snoozed: Object.keys(s.snoozed),
                reached: Object.keys(s.reached) };
     },
@@ -227,7 +233,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
         var changed = false;
         for (var addr in s.snoozed) {
           var sb = beacon(addr);
-          if (measured(sb, now) && sb.dist <= C.NEAR_M) { delete s.snoozed[addr]; changed = true; }
+          if (measured(sb, now) && sb.dist <= s.perimeter * C.NEAR_RATIO) { delete s.snoozed[addr]; changed = true; }
         }
         if (changed) persist();
 
@@ -301,6 +307,9 @@ exports.createBracelet = function (ownCrc, saved, emit) {
       persist();
     },
 
+    // N.I.C.O. : périmètre en mètres (l'une des valeurs de C.PERIMETERS)
+    setPerimeter: function (m) { s.perimeter = validPerimeter(m); persist(); },
+
     setEnabled: function (on) { s.enabled = !!on; s.ringCrc = 0; persist(); },
 
     newTrip: function () {
@@ -320,6 +329,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
       return pairedBeacons().sort(function (a, b) { return sortKey(a, now) - sortKey(b, now); })
         .map(function (b) {
           return { addr: b.addr, crc: b.crc, dist: measured(b, now) ? b.dist : null,
+                   lastDist: b.dist, age: b.lastSeen === null ? null : now - b.lastSeen,  // balise perdue : dernière estimation
                    rssi: b.rssi, ema: b.ema, out: updateOut(b, now),
                    snoozed: !!s.snoozed[b.addr], reached: !!s.reached[b.addr],
                    ringing: crcRing !== 0 && crcRing === b.crc };

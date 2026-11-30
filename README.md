@@ -24,9 +24,9 @@ Les deux appareils tournent sous [Espruino](https://www.espruino.com/) (JavaScri
 ## Fonctionnement
 
 - **Appairage** : coller la balise contre la montre pendant 3 s. La montre vibre 3 fois et la LED de la balise s'allume en vert 1 s. Une balise n'appartient qu'à un seul bracelet ; si un autre bracelet la reprend, le premier la désappaire automatiquement.
-- **Mode N.I.C.O.** (par défaut) : la montre vibre chaque seconde quand une balise appairée sort du périmètre (environ 0,5 m, avec hystérésis).
+- **Mode N.I.C.O.** (par défaut) : la montre vibre chaque seconde quand une balise appairée sort du périmètre (réglable : 0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut, avec hystérésis).
 - **Mode Ti Poucet** : on dépose des balises le long d'un chemin. Au retour, la balise non encore atteinte la plus proche sonne. Une fois atteinte (moins de 1 m), c'est la suivante qui sonne. Deux vibrations longues signalent la fin du trajet.
-- **Action unique** : un **double tap sur la montre**, depuis n'importe quel écran.
+- **Action unique** : le **bouton de la montre**, depuis n'importe quel écran pendant une alerte ou une sonnerie, et à tout moment dans l'app KeepClose.
   - **N.I.C.O.** :
     - si une sonnerie est en cours, l'arrêter ;
     - sinon, si l'alerte vibre, la mettre en sourdine jusqu'au retour de la balise ;

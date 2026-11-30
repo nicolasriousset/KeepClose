@@ -7,10 +7,10 @@ Surveille la distance entre le bracelet et chaque balise appairée et alerte l'u
 ## ADDED Requirements
 
 ### Requirement: Estimation de distance lissée
-Pour chaque balise appairée, le bracelet SHALL lisser le RSSI par une moyenne exponentielle (coefficient 0,1). La première mesure SHALL initialiser la moyenne. La distance SHALL être estimée par `10^((P1m − RSSIlissé) / (10 × n))`, où P1m est la puissance mesurée à 1 m et n l'exposant de perte de trajet (2,0). P1m et n sont configurables.
+Pour chaque balise appairée, le bracelet SHALL lisser le RSSI par une moyenne exponentielle (coefficient 0,1). La première mesure SHALL initialiser la moyenne. La distance SHALL être estimée par `10^((P1m − RSSIlissé) / (10 × n))`, où P1m est la puissance mesurée à 1 m et n l'exposant de perte de trajet. P1m et n sont configurables. Valeurs mesurées sur Bangle.js 2 au poignet et Puck.js émettant à +4 dBm, sans obstacle : P1m = −72 dBm, n = 1,4.
 
 #### Scenario: Première mesure
-- **WHEN** le bracelet reçoit la première trame d'une balise appairée avec un RSSI de -61 dBm et P1m = -61
+- **WHEN** le bracelet reçoit la première trame d'une balise appairée avec un RSSI égal à P1m
 - **THEN** la distance estimée vaut 1,0 m
 
 #### Scenario: Pic de RSSI isolé
@@ -24,16 +24,31 @@ Une balise SHALL être considérée comme vivante si le bracelet a reçu une de 
 - **WHEN** une balise appairée n'est plus reçue depuis 6 s
 - **THEN** elle est considérée hors de portée
 
+### Requirement: Périmètre réglable
+Le périmètre N.I.C.O. SHALL être choisi par l'utilisateur parmi 0,5 / 1 / 2 / 5 / 10 / 20 m, avec 5 m par défaut. Il SHALL être mémorisé. Une valeur mémorisée inconnue SHALL être remplacée par la valeur par défaut.
+
+#### Scenario: Valeur par défaut
+- **WHEN** le bracelet démarre sans réglage mémorisé
+- **THEN** le périmètre vaut 5 m
+
+#### Scenario: Changement de périmètre
+- **WHEN** l'utilisateur choisit 2 m dans les réglages puis redémarre la montre
+- **THEN** le périmètre vaut toujours 2 m
+
 ### Requirement: Périmètre avec hystérésis
-Une balise à portée SHALL passer hors de portée quand sa distance estimée dépasse le seuil éloigné (0,55 m par défaut). Une balise hors de portée SHALL redevenir à portée seulement quand sa distance repasse sous le seuil proche, ou à son niveau (0,45 m par défaut). Les deux seuils SHALL être configurables, avec seuil proche < seuil éloigné.
+Une balise à portée SHALL passer hors de portée quand sa distance estimée dépasse le seuil éloigné, égal au périmètre × 1,1. Une balise hors de portée SHALL redevenir à portée seulement quand sa distance repasse sous le seuil proche (périmètre × 0,9), ou à son niveau.
 
 #### Scenario: Oscillation autour du seuil
-- **WHEN** la distance d'une balise oscille entre 0,48 m et 0,52 m après être passée hors de portée
+- **WHEN** le périmètre vaut 0,5 m et que la distance d'une balise oscille entre 0,48 m et 0,52 m après être passée hors de portée
 - **THEN** la balise reste hors de portée
 
 #### Scenario: Retour dans le périmètre
-- **WHEN** la distance d'une balise hors de portée descend à 0,40 m
+- **WHEN** le périmètre vaut 0,5 m et que la distance d'une balise hors de portée descend à 0,40 m
 - **THEN** la balise redevient à portée
+
+#### Scenario: Périmètre de 5 m
+- **WHEN** le périmètre vaut 5 m et qu'une balise à portée s'éloigne à 5,2 m, puis à 7 m
+- **THEN** elle reste à portée à 5,2 m et passe hors de portée à 7 m
 
 ### Requirement: Alerte vibrante
 En mode N.I.C.O., tant qu'au moins une balise appairée et non mise en sourdine est hors de portée, le bracelet SHALL vibrer 200 ms toutes les secondes. Cette alerte SHALL fonctionner quel que soit l'écran affiché sur la montre.
@@ -67,5 +82,5 @@ Le bracelet SHALL offrir une action utilisateur unique, dont l'effet dépend de 
 Une balise en sourdine SHALL sortir de sourdine automatiquement dès qu'elle est vivante et que sa distance estimée est inférieure ou égale au seuil proche. Elle pourra alors déclencher une nouvelle alerte si elle ressort du périmètre.
 
 #### Scenario: Canne récupérée puis reperdue
-- **WHEN** une balise en sourdine revient à 0,3 m puis repart à 1 m
+- **WHEN** le périmètre vaut 0,5 m et qu'une balise en sourdine revient à 0,3 m puis repart à 1 m
 - **THEN** l'alerte vibrante se déclenche à nouveau

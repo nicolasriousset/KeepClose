@@ -14,6 +14,8 @@ Ou avec le **Web IDE**, pour un test rapide : téléverser chaque fichier listé
 
 Avant d'installer, relancer `node firmware/tools/build.js` si `firmware/common/kccommon.js` a changé.
 
+**Mise à jour** : à chaque modification de l'app, incrémenter `version` dans `keepclose/metadata.json` et ajouter une ligne au fichier `keepclose/ChangeLog`. L'App Loader propose alors **Update** dans l'onglet *Installed*, ce qui conserve `keepclose.json` (appairages et réglages). Sans changement de version, il faut désinstaller puis réinstaller, ce qui efface les appairages.
+
 Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime aussi `keepclose.json`), puis la réinstaller.
 
 ## Utilisation
@@ -26,19 +28,19 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
 | Tiret gris | KeepClose désactivé |
 
 - **Appairer** : coller la balise contre la montre pendant 3 s. La montre vibre 3 fois.
-- **Double tap sur la montre** (depuis n'importe quel écran), c'est l'action unique :
+- **Bouton de la montre**, c'est l'action unique. Depuis n'importe quel écran, il agit **pendant une alerte ou une sonnerie** ; le reste du temps, il garde son rôle habituel et l'action se fait depuis l'app KeepClose :
   - **N.I.C.O.** :
     - si une sonnerie est en cours, l'arrêter ;
     - sinon, si l'alerte vibre, la mettre en sourdine jusqu'au retour de la balise ;
     - sinon, faire sonner la balise la plus proche (10 s maximum).
-  - **Ti Poucet** : mettre le guidage en pause, ou le reprendre.
+  - **Ti Poucet** : mettre le guidage en pause, ou le reprendre (depuis l'app).
   - Chaque action est confirmée par une vibration brève. Une vibration longue signale qu'il n'y a aucune balise à faire sonner.
 - **App KeepClose** (lanceur) :
   - balises triées par distance, batterie de la montre ;
-  - grand bouton d'action en bas (le bouton physique fait la même chose) ;
+  - grand bouton d'action en bas (le bouton physique fait la même chose, pour toutes les actions) ;
   - glisser vers la gauche ou la droite pour afficher la vue débogage (RSSI brut et lissé, utile pour calibrer) ;
   - toucher le haut de l'écran pour ouvrir les réglages.
-- **Réglages** (app, ou *Réglages → Apps → KeepClose*) : Actif, Mode (N.I.C.O. / Ti Poucet), Nouveau trajet, Oublier balises.
+- **Réglages** (app, ou *Réglages → Apps → KeepClose*) : Actif, Mode (N.I.C.O. / Ti Poucet), Périmètre (0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut), Nouveau trajet, Oublier balises.
 
 ## Incompatibilités connues
 

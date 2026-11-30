@@ -34,28 +34,59 @@ L'indicateur SHALL aussi différer par sa forme, pour ne pas reposer sur la coul
 - **THEN** le widget affiche l'état rouge avec un pictogramme distinct de l'état vert
 
 ### Requirement: Geste d'action
-L'action utilisateur unique SHALL être déclenchable par un double tap sur la montre depuis n'importe quel écran. Dans l'app KeepClose, elle SHALL aussi l'être par le bouton physique et par un grand bouton tactile. Chaque déclenchement SHALL être confirmé par une vibration brève (environ 50 ms).
+Le geste d'action SHALL reposer sur le bouton physique et MUST NOT reposer sur l'accéléromètre. Pendant une alerte vibrante ou une sonnerie N.I.C.O., le bouton SHALL déclencher l'action depuis n'importe quel écran. Hors de ces situations, il SHALL garder son rôle système, et l'action SHALL être déclenchable dans l'app KeepClose (bouton physique et grand bouton tactile).
 
 #### Scenario: Snooze sans regarder la montre
-- **WHEN** l'alerte vibre et que l'utilisateur tape deux fois sur la montre
+- **WHEN** l'alerte vibre et que l'utilisateur appuie sur le bouton de la montre, depuis le cadran
 - **THEN** l'alerte passe en sourdine
+
+#### Scenario: Arrêt d'une sonnerie depuis le cadran
+- **WHEN** une sonnerie N.I.C.O. est en cours et que l'utilisateur appuie sur le bouton de la montre
+- **THEN** la sonnerie s'arrête
+
+#### Scenario: Bouton hors alerte
+- **WHEN** aucune alerte ni sonnerie n'est en cours et que l'utilisateur appuie sur le bouton depuis le cadran
+- **THEN** KeepClose ne déclenche aucune action et le bouton garde son comportement système
+
+#### Scenario: Pas d'action déclenchée par le vibreur
+- **WHEN** la montre vibre (alerte ou confirmation) sans appui sur le bouton
+- **THEN** aucune action n'est exécutée
+
+### Requirement: Confirmation de l'action
+Un appui SHALL déclencher au plus une action. Chaque déclenchement SHALL être confirmé par une vibration brève (environ 50 ms).
+
+#### Scenario: Appui dans l'app
+- **WHEN** l'utilisateur appuie sur le bouton physique alors que l'app KeepClose est ouverte
+- **THEN** une seule action est exécutée et la montre vibre brièvement
 
 ### Requirement: App de consultation
 L'app plein écran KeepClose SHALL afficher :
 - le mode actif ;
 - la liste des balises appairées, triées par distance croissante (les balises non vivantes en dernier) ;
-- pour chaque balise, sa distance estimée ou « hors portée », et ses états sourdine / atteinte / en sonnerie ;
+- pour chaque balise, sa distance (voir « Affichage de la distance ») et ses états sourdine / atteinte / en sonnerie ;
 - le niveau de batterie de la montre.
 
 Les textes SHALL utiliser une police de grande taille.
 
 #### Scenario: Consultation des balises
-- **WHEN** l'utilisateur ouvre l'app avec deux balises appairées, l'une à 0,3 m et l'autre hors portée
+- **WHEN** l'utilisateur ouvre l'app avec deux balises appairées, l'une à 0,3 m et l'autre jamais mesurée
 - **THEN** la balise à 0,3 m apparaît en premier avec sa distance, et l'autre apparaît avec la mention « hors portée »
+
+### Requirement: Affichage de la distance
+Pour une balise reçue, l'app SHALL afficher sa distance estimée, en rouge quand la balise est hors du périmètre. Pour une balise qui n'est plus reçue, l'app SHALL afficher en rouge sa dernière distance estimée et le temps écoulé depuis sa dernière trame. Une balise jamais mesurée SHALL être affichée « hors portée ».
+
+#### Scenario: Balise hors du périmètre mais reçue
+- **WHEN** le périmètre vaut 5 m et qu'une balise reçue est estimée à 7 m
+- **THEN** l'app affiche « 7.0 m » en rouge
+
+#### Scenario: Balise perdue
+- **WHEN** une balise estimée à 6,2 m n'est plus reçue depuis 12 s
+- **THEN** l'app affiche en rouge sa dernière distance et l'ancienneté, par exemple « ~6.2m 12s »
 
 ### Requirement: Réglages
 Le bracelet SHALL proposer des réglages accessibles depuis le menu Réglages de la montre et depuis l'app :
 - choix du mode (N.I.C.O. / Ti Poucet) ;
+- choix du périmètre N.I.C.O. (0,5 / 1 / 2 / 5 / 10 / 20 m) ;
 - « Nouveau trajet » (mode Ti Poucet) ;
 - « Oublier les balises » ;
 - activation ou désactivation de KeepClose.
