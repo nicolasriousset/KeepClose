@@ -54,4 +54,4 @@ Chaque appareil émet un *manufacturer data* dont le company ID est `0xFFFF` :
 | Bracelet | `4B 43 01` · CRC de la balise en alerte (2, LE) · CRC de la balise à sonner (2, LE) |
 | Balise | `4B 43 02` · CRC du bracelet propriétaire (2, LE) |
 
-Le CRC est un CRC16-CCITT des 6 octets de l'adresse BLE, dans l'ordre d'affichage. La valeur 0 signifie « aucun ». Aucune connexion n'est nécessaire entre bracelet et balise. Spécification complète : `openspec/changes/port-bangle-puck/specs/ble-protocol/` (puis `openspec/specs/` après archivage).
+Le CRC est un CRC16-CCITT des 6 octets de l'adresse BLE, dans l'ordre d'affichage. La valeur 0 signifie « aucun ». Aucune connexion n'est nécessaire entre bracelet et balise. Spécification complète : `openspec/specs/ble-protocol/spec.md`.

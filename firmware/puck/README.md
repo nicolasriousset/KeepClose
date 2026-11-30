@@ -10,14 +10,14 @@
   Puck.js D2 ──────── piézo (−)      (D2 est maintenue à 0)
 ```
 
-Les broches sont définies en tête de `kc-tag.js` (`PIEZO_A`, `PIEZO_B`). Elles restent à confirmer selon la révision du Puck : voir la tâche 1.4 du change OpenSpec `port-bangle-puck`. Après modification, relancer `node firmware/tools/build.js`.
+Les broches sont définies en tête de `kc-tag.js` (`PIEZO_A`, `PIEZO_B`). Elles restent à confirmer selon la révision du Puck : voir la tâche 1.3 du change OpenSpec `validation-terrain-bangle-puck`. Après modification, relancer `node firmware/tools/build.js`.
 
 ## Installation
 
 1. Ouvrir l'[Espruino Web IDE](https://www.espruino.com/ide/) dans Chrome et se connecter au Puck (icône Bluetooth en haut à gauche).
 2. Dans *Settings → Communications*, régler **Save on Send** sur **Direct to Flash (execute code at boot)**.
 3. Ouvrir `firmware/puck/dist/kc-tag.js`. C'est le fichier **généré**, et non `kc-tag.js` à la racine de `puck/`.
-4. Cliquer sur *Send to Espruino*. La console affiche `KeepClose balise prete, CRC=0x…`.
+4. Dans le petit menu à côté du bouton *Send to Espruino*, choisir **Flash** (et non *RAM*), puis cliquer sur *Send to Espruino*. La console affiche `KeepClose balise prete, CRC=0x…`. Un envoi en RAM sature la mémoire du Puck (`LOW_MEMORY`, puis `Can't read property 'C' of undefined`).
 5. Déconnecter le Web IDE : la balise commence à émettre des flashs bleus.
 
 Pour repartir de zéro (Puck réinitialisé) : taper `require("Storage").eraseAll(); reset();` dans la console, puis reprendre à l'étape 3.

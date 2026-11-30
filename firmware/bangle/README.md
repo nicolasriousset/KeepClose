@@ -46,4 +46,4 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
 
 - **Apps qui scannent le Bluetooth** (`NRF.setScan`) : elles remplacent le scan KeepClose. KeepClose le relance automatiquement si aucune trame n'a été reçue depuis 10 s, mais l'autre app perd alors le sien.
 - **Apps qui modifient l'advertising** sans passer par `Bangle.bleAdvert` : la trame KC peut disparaître jusqu'à 10 s, le temps que KeepClose la rétablisse.
-- La trame KC doit continuer d'être émise pendant une connexion Gadgetbridge (`whenConnected`). C'est à vérifier sur votre version du firmware Espruino (tâche 1.1 du change `port-bangle-puck`).
+- La trame KC doit continuer d'être émise pendant une connexion Gadgetbridge (`whenConnected`). C'est à vérifier sur votre version du firmware Espruino (tâche 1.1 du change `validation-terrain-bangle-puck`).
