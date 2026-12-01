@@ -10,7 +10,7 @@
   Puck.js D2 ──────── piézo (−)      (D2 est maintenue à 0)
 ```
 
-Les broches sont définies en tête de `kc-tag.js` (`PIEZO_A`, `PIEZO_B`). Elles restent à confirmer selon la révision du Puck : voir la tâche 1.3 du change OpenSpec `validation-terrain-bangle-puck`. Après modification, relancer `node firmware/tools/build.js`.
+Les broches sont définies en tête de `kc-tag.js` (`PIEZO_A`, `PIEZO_B`). Elles restent à confirmer selon la révision du Puck : voir la tâche 1.2 du change OpenSpec `validation-terrain-bangle-puck`. Après modification, relancer `node firmware/tools/build.js`.
 
 ## Installation
 
@@ -24,19 +24,27 @@ Pour repartir de zéro (Puck réinitialisé) : taper `require("Storage").eraseAl
 
 ## Utilisation
 
-| LED (flash bref toutes les 2,5 s) | Signification |
-|---|---|
-| Bleu | Balise non appairée |
-| Vert | Appairée, bracelet reçu, balise dans le périmètre |
-| Rouge | Appairée, hors du périmètre ou bracelet absent depuis 6 s |
-| Vert fixe 1 s | Appairage avec un bracelet |
-| Double flash rouge en plus | Pile sous 15 % |
+Au repos, la balise n'allume **aucune LED** et n'écoute pas la radio : elle émet seulement sa trame, pour économiser la pile. Les LEDs ne s'allument qu'à la demande :
 
-- **Appairer** : coller la balise contre la montre pendant 3 s.
+| LED | Quand | Signification |
+|---|---|---|
+| Flash bleu | Appui sur le bouton | Balise non appairée |
+| Flash vert | Appui sur le bouton | Balise appairée |
+| Double flash rouge après le flash d'état | Appui sur le bouton | Pile sous 15 % |
+| Vert fixe 1 s | Appairage | La balise a adopté le bracelet |
+
+La balise ne sait pas si le bracelet est à portée : cet état se lit sur la montre.
+
+- **Appairer** : coller la balise contre la montre pendant 3 s. La montre se connecte à la balise, qui n'accepte que si elle mesure elle-même un signal « au contact ».
 - **Bouton** :
-  - pendant une sonnerie, il coupe le son (acquittement) ;
-  - sinon, il fait flasher immédiatement l'état.
-- **Journal** : quand le Web IDE est connecté, la console affiche une ligne `[hb tag]` toutes les 10 s environ (pile, propriétaire, alerte, sonnerie).
+  - pendant une sonnerie, il coupe le son jusqu'à la fin de la connexion en cours (acquittement) ;
+  - sinon, il fait flasher l'état.
+- **Sonnerie** : elle dure tant que la montre reste connectée. Si la connexion est perdue, la balise se tait.
+- **Diagnostic** : dans la console du Web IDE, taper `kcStatus()` pour afficher la pile, le propriétaire, la sonnerie et le signal de la connexion.
+
+## Mise à jour depuis une version précédente
+
+Cette version change le protocole : **la montre et toutes les balises doivent être mises à jour ensemble**. Réinstaller chaque balise par la procédure ci-dessus (étapes 1 à 5), mettre à jour l'app de la montre, puis reposer chaque balise 3 s contre la montre.
 
 ## Pile
 

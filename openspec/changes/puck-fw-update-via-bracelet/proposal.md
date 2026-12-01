@@ -14,7 +14,9 @@ Aujourd'hui, mettre à jour le firmware d'une balise Puck.js exige un ordinateur
   - sur la balise, pour l'accompagnant : bleu clignotant rapide pendant le transfert, vert prolongé en cas de succès, rouge prolongé en cas d'échec ;
   - sur la montre, pour l'utilisateur : vibrations distinctes au début, au succès et à l'échec, et progression affichée dans l'app ;
   - la balise en cours de mise à jour ne déclenche pas d'alerte de sortie de périmètre.
-- **Exceptions aux exigences existantes** : une connexion BLE devient possible pour la seule mise à jour (l'échange reste sans connexion en fonctionnement normal). Les LEDs de la balise peuvent rester allumées pendant et juste après une mise à jour.
+- **Compléments aux exigences existantes** : la connexion unique du bracelet vers une balise, déjà utilisée pour appairer et faire sonner, sert aussi à la mise à jour. Les LEDs de la balise, normalement éteintes hors appui sur le bouton, s'allument pendant et juste après une mise à jour.
+
+Ce change s'appuie sur `tag-commands-by-connection` (balise sans écoute radio, commandes par connexion), qui doit être implémenté et archivé avant lui.
 
 Hors périmètre :
 - authentification du transfert : en v1, il passe par l'UART Espruino ouvert du Puck. Fermer l'UART et mettre en place un service de mise à jour signé fera l'objet d'un change ultérieur, avec la gestion de clé ;
@@ -29,8 +31,8 @@ Hors périmètre :
 ### Modified Capabilities
 - `ble-protocol` :
   - « Trame d'advertising de la balise » gagne l'octet de version du firmware ;
-  - « Échange sans connexion » admet une connexion ponctuelle pour la mise à jour.
-- `beacon-indicators` : « LEDs d'état en flash » admet un allumage prolongé pendant et juste après une mise à jour.
+  - « Commandes par connexion » : la connexion unique sert aussi à la mise à jour.
+- `beacon-indicators` : « LEDs d'état à la demande » admet les signaux de mise à jour, sans appui sur le bouton.
 - `proximity-alert` : « Alerte vibrante » exclut la balise en cours de mise à jour.
 
 ## Impact
@@ -38,7 +40,7 @@ Hors périmètre :
 - **Code** :
   - `firmware/common/kccommon.js` : encodage et décodage de la version, décision de mise à jour, état « en mise à jour » ;
   - `firmware/puck/kc-tag.js` : constante de version, publiée dans la trame ;
-  - `firmware/bangle/keepclose/` : nouveau module de transfert, fichier firmware et manifeste dans `metadata.json`, retours dans l'app ;
+  - `firmware/bangle/keepclose/` : nouveau module de transfert qui passe par le module de liaison `keepclose.link.js` (une seule connexion à la fois), fichier firmware et manifeste dans `metadata.json`, retours dans l'app ;
   - `firmware/tools/build.js` : firmware balise allégé (commentaires retirés) et manifeste version/taille/CRC.
 - **Outils** : `emulate-puck.js` et `emulate-bangle.js` couvrent le nouveau parcours, avec une connexion simulée.
 - **Matériel** : aucun ajout. À vérifier par spike : connexion centrale de la Bangle.js 2 pendant qu'elle est connectée à un téléphone, et débit du transfert.

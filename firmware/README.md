@@ -4,7 +4,7 @@
 |---|---|
 | `common/kccommon.js` | Logique partagée, pure et testable : protocole BLE, CRC, distance, appairage, N.I.C.O., Ti Poucet, état de la balise |
 | `common/test/` | Tests unitaires Node de `kccommon` |
-| `bangle/keepclose/` | App bracelet Bangle.js 2 (`boot`, `wid`, `app`, `settings`, `metadata.json`) — voir [bangle/README.md](bangle/README.md) |
+| `bangle/keepclose/` | App bracelet Bangle.js 2 (`boot`, `link`, `wid`, `app`, `settings`, `metadata.json`) — voir [bangle/README.md](bangle/README.md) |
 | `puck/kc-tag.js` | Source du firmware balise Puck.js — voir [puck/README.md](puck/README.md) |
 | `puck/dist/kc-tag.js` | Firmware balise **à envoyer** au Puck (généré) |
 | `tools/` | Build et simulation |
@@ -41,17 +41,28 @@ Pièges Espruino rencontrés :
 
 - `bangle/keepclose/kccommon.js` : copie de `common/kccommon.js`, installée sur la montre comme module Storage `kccommon` ;
 - `bangle/keepclose/app.png` et `app-icon.js` : l'icône de l'app ;
-- `puck/dist/kc-tag.js` : `puck/kc-tag.js` avec `kccommon` inliné.
+- `puck/dist/kc-tag.js` : `puck/kc-tag.js` avec `kccommon` inliné, sans les sections `@bracelet-only` (logique du bracelet, inutile à la balise).
 
 Les fichiers générés sont commités et le build est déterministe : relancer `build.js` sans modification affiche `inchangé` partout. **Après toute modification de `common/kccommon.js` ou de `puck/kc-tag.js`, relancer le build.**
 
 ## Protocole BLE (résumé)
 
-Chaque appareil émet un *manufacturer data* dont le company ID est `0xFFFF` :
+**La balise émet, le bracelet écoute.** Seule la balise émet une trame, connectable, dans un *manufacturer data* dont le company ID est `0xFFFF` :
 
 | Émetteur | Octets |
 |---|---|
-| Bracelet | `4B 43 01` · CRC de la balise en alerte (2, LE) · CRC de la balise à sonner (2, LE) |
 | Balise | `4B 43 02` · CRC du bracelet propriétaire (2, LE) |
 
-Le CRC est un CRC16-CCITT des 6 octets de l'adresse BLE, dans l'ordre d'affichage. La valeur 0 signifie « aucun ». Aucune connexion n'est nécessaire entre bracelet et balise. Spécification complète : `openspec/specs/ble-protocol/spec.md`.
+Le CRC est un CRC16-CCITT des 6 octets de l'adresse BLE, dans l'ordre d'affichage. La valeur 0 signifie « aucun ». La balise ne scanne jamais et continue d'émettre sa trame pendant une connexion.
+
+**Le bracelet commande par connexion.** Il se connecte à la balise et écrit sur la caractéristique de commande du service KeepClose (`4b430001-6b65-6570-636c-6f7365000000`) :
+
+| Commande | Octets écrits sur `4b430002-…` | Effet sur la balise |
+|---|---|---|
+| Arrêter | `00` | fin de la sonnerie |
+| Sonner | `01` · CRC du bracelet (2, LE) · durée en secondes | sonne si le CRC est celui du propriétaire ; 30 s au plus, renouvelable |
+| Appairer | `02` · CRC du bracelet (2, LE) | adopte ce bracelet si la balise mesure la connexion « au contact » |
+
+Le résultat de la dernière commande se lit sur `4b430003-…` : `00` acceptée, `01` refusée. Une sonnerie dure tant que la connexion reste ouverte : le bracelet renouvelle la commande toutes les 10 s, et la balise se tait à la déconnexion. Le bracelet n'ouvre qu'une connexion à la fois (module `keepclose.link.js`).
+
+Spécification complète : `openspec/specs/ble-protocol/spec.md` (après archivage du change `tag-commands-by-connection`).

@@ -11,11 +11,10 @@
   var FILE = "keepclose.json";
 
   var TICK_MS     = 500;
-  var WATCHDOG_MS = 10000;  // relance scan/advertising si écrasés par une autre app
-  var ADV_MS      = 200;
+  var WATCHDOG_MS = 10000;  // relance le scan s'il a été écrasé par une autre app
 
   var KC = global.KC = {};
-  var saveTimer, alertTimer, lastFrameAt = 0, lastStatus, advData;
+  var saveTimer, alertTimer, lastFrameAt = 0, lastStatus, link, ringTarget = null;
 
   // ── Persistance (écriture différée et seulement sur changement) ────────────
   function persist(data) {
@@ -36,14 +35,30 @@
   }
   KC.buzzSeq = buzzSeq;
 
+  // ── Liaison vers les balises (module chargé à la première demande) ─────────
+  var ownCrc = KCC.crc16(NRF.getAddress());
+  var core;
+
+  function getLink() {
+    if (!link) link = eval(S.read("keepclose.link.js"))({
+      ownCrc: ownCrc,
+      onPair: function (addr, ok) { if (ok) core.confirmPair(addr); else core.pairFailed(addr); },
+      onRingStarted: function (addr) { core.ringStarted(addr, Date.now()); KC.emit("change"); },
+      onRingFailed: function (addr) { core.ringFailed(addr); KC.emit("change"); }
+    });
+    return link;
+  }
+
   function onEvent(ev, data) {
     if (ev === "persist") return persist(data);
+    if (ev === "pairRequest") return getLink().pair(data);
     if (ev === "paired") { KC.pairedUntil = Date.now() + 5000; buzzSeq([100, 150, 100, 150, 100]); }
     if (ev === "tripEnd") buzzSeq([500, 300, 500]);
+    if (ev === "ringFailed") buzzSeq([800]);   // balise injoignable
     KC.emit("change");
   }
 
-  var core = KC.core = KCC.createBracelet(KCC.crc16(NRF.getAddress()), S.readJSON(FILE, 1), onEvent);
+  core = KC.core = KCC.createBracelet(ownCrc, S.readJSON(FILE, 1), onEvent);
   KC.pairedUntil = 0;
 
   // ── BLE ────────────────────────────────────────────────────────────────────
@@ -56,14 +71,6 @@
 
   function startScan() {
     NRF.setScan(onDevice, { filters: [{ manufacturerData: { 0xFFFF: {} } }] });
-  }
-
-  // Les données de service partagées des autres apps (Bangle.bleAdvert) sont conservées,
-  // la trame KC passe par les options manufacturer ; le nom système est conservé.
-  function applyAdvertising() {
-    var opts = { interval: ADV_MS, whenConnected: true };
-    if (advData) { opts.manufacturer = C.MFR_ID; opts.manufacturerData = advData; }
-    NRF.setAdvertising(Bangle.bleAdvert || {}, opts);
   }
 
   // ── Boucle ─────────────────────────────────────────────────────────────────
@@ -80,8 +87,11 @@
   function tick() {
     var now = Date.now();
     var r = core.tick(now);
-    var data = core.state.enabled ? KCC.encodeBracelet(r.alertCrc, r.ringCrc) : undefined;
-    if (String(data) !== String(advData)) { advData = data; applyAdvertising(); }
+    // La balise à faire sonner a changé : le module de liaison ouvre, déplace ou ferme la connexion
+    if (r.ringTarget !== ringTarget) {
+      ringTarget = r.ringTarget;
+      if (link || ringTarget) getLink().setRing(ringTarget);
+    }
     setAlert(r.vibrate);
     var st = KC.status();
     if (st !== lastStatus) { lastStatus = st; KC.emit("change"); }
@@ -90,7 +100,6 @@
   function watchdog() {
     if (!core.state.enabled) return;
     if (Date.now() - lastFrameAt > WATCHDOG_MS) startScan();
-    applyAdvertising();
   }
 
   // ── API publique ───────────────────────────────────────────────────────────
@@ -121,14 +130,14 @@
 
   KC.setEnabled = function (on) {
     core.setEnabled(on);
-    if (on) startScan(); else { NRF.setScan(); setAlert(false); }
+    if (on) startScan(); else { NRF.setScan(); setAlert(false); if (link) link.close(); }
     tick();
     KC.emit("change");
   };
   KC.setMode = function (m) { core.setMode(m); tick(); KC.emit("change"); };
   KC.setPerimeter = function (m) { core.setPerimeter(m); tick(); KC.emit("change"); };
   KC.newTrip = function () { core.newTrip(); tick(); KC.emit("change"); };
-  KC.forget  = function () { core.forget(); tick(); KC.emit("change"); };
+  KC.forget  = function () { core.forget(); if (link) link.close(); tick(); KC.emit("change"); };
   KC.list    = function () { return core.list(Date.now()); };
 
   // ── Démarrage ──────────────────────────────────────────────────────────────
@@ -136,5 +145,7 @@
   setInterval(tick, TICK_MS);
   setInterval(watchdog, WATCHDOG_MS);
   setWatch(onButton, BTN1, { repeat: true, edge: "rising", debounce: 50 });
+  // Changement d'app : le code boot est relancé, la connexion en cours doit être coupée
+  E.on("kill", function () { if (link) link.kill(); });
   tick();
 })();

@@ -23,7 +23,8 @@ function fmtDist(b) {
 }
 
 function flags(b) {
-  return (b.ringing ? " SON" : "") + (b.snoozed ? " zZ" : "") + (b.reached ? " OK" : "");
+  // SON : la balise sonne ; "..." : connexion en cours vers la balise à faire sonner
+  return (b.ringing ? " SON" : b.ringPending ? " ..." : "") + (b.snoozed ? " zZ" : "") + (b.reached ? " OK" : "");
 }
 
 var LABELS = { disabled: "Desactive", paused: "Pause", resumed: "Reprendre", ringCancelled: "Stop son",

@@ -12,12 +12,22 @@ var C = {
   MFR_ID:          0xFFFF, // company ID non assigné (usage prototype)
   MAGIC0:          0x4B,   // 'K'
   MAGIC1:          0x43,   // 'C'
-  TYPE_BRACELET:   0x01,
-  TYPE_TAG:        0x02,
+  TYPE_TAG:        0x02,   // seul type émis ; 0x01 (bracelet) n'est plus utilisé
+
+  // Service GATT de commande exposé par la balise ("KC" + "keepclose" en ASCII)
+  SERVICE_UUID:    "4b430001-6b65-6570-636c-6f7365000000",
+  CMD_UUID:        "4b430002-6b65-6570-636c-6f7365000000",  // écriture : commande
+  RESULT_UUID:     "4b430003-6b65-6570-636c-6f7365000000",  // lecture : résultat de la dernière commande
+  CMD_STOP:        0x00,
+  CMD_RING:        0x01,
+  CMD_PAIR:        0x02,
+  RESULT_OK:       0x00,
+  RESULT_REFUSED:  0x01,
 
   // Calibration RSSI — P1M et n mesurés sur Bangle.js 2 / Puck.js (tâche 5.1) ; PAIRING_RSSI encore hérité du XIAO
   PAIRING_RSSI:    -38,    // dBm, seuil "au contact"
   PAIRING_MS:      3000,   // durée de contact requise
+  TAG_PAIRING_RSSI: -50,   // dBm, "au contact" mesuré par la balise sur la connexion — provisoire, à calibrer (spike S3)
   P1M:             -72,    // RSSI lissé à 1 m — mesuré −76 à 0 dBm (2026-11-30), +4 dB pour l'émission Puck à +4 dBm ; à remesurer
   PATH_LOSS_N:     1.4,    // ajusté sur 0,1 / 0,2 / 1 / 3 / 5 m : −60 / −67 / −75,6 / −82,3 / −85,6 dBm
   EMA_ALPHA:       0.1,
@@ -28,8 +38,11 @@ var C = {
   FAR_RATIO:       1.1,    // sortie de portée au-delà de périmètre × 1,1
   NEAR_RATIO:      0.9,    // retour à portée en deçà de périmètre × 0,9
   REACHED_M:       1.0,    // Ti Poucet : balise atteinte
-  RING_MS:         10000,  // N.I.C.O. : durée max d'une sonnerie
-  TAG_STALE_MS:    6000,   // balise : trame bracelet périmée
+  RING_MS:         10000,  // N.I.C.O. : durée max d'une sonnerie, comptée depuis son démarrage effectif
+  RING_CMD_S:      15,     // durée demandée par chaque commande "sonner"
+  RING_RENEW_MS:   10000,  // le bracelet renouvelle la commande avant son expiration
+  RING_MAX_S:      30,     // durée maximale acceptée par la balise pour une commande
+  LINK_TIMEOUT_MS: 8000,   // délai de connexion + découverte du service
   LOW_BATTERY_PCT: 15
 };
 exports.C = C;
@@ -61,28 +74,32 @@ exports.crc16 = crc16;
 
 function u16le(v) { return [v & 0xFF, (v >> 8) & 0xFF]; }
 
-// Bracelet : [K C 0x01 | alertCrc(2 LE) | ringCrc(2 LE)]
-exports.encodeBracelet = function (alertCrc, ringCrc) {
-  return [C.MAGIC0, C.MAGIC1, C.TYPE_BRACELET].concat(u16le(alertCrc || 0), u16le(ringCrc || 0));
-};
-
 // Balise : [K C 0x02 | ownerCrc(2 LE)]
 exports.encodeTag = function (ownerCrc) {
   return [C.MAGIC0, C.MAGIC1, C.TYPE_TAG].concat(u16le(ownerCrc || 0));
 };
 
-// Retourne {type, alert, ring} | {type, owner} | null si la trame n'est pas KeepClose
+// @bracelet-only-begin — sections retirées du firmware balise par build.js
+// Retourne {type, owner} | null si la trame n'est pas celle d'une balise KeepClose
 exports.decode = function (manufacturer, data) {
   if (manufacturer !== C.MFR_ID || !data) return null;
   if (typeof ArrayBuffer !== "undefined" && data instanceof ArrayBuffer) data = new Uint8Array(data);
   if (data.length < 3 || data[0] !== C.MAGIC0 || data[1] !== C.MAGIC1) return null;
   var type = data[2];
-  if (type === C.TYPE_BRACELET && data.length >= 7)
-    return { type: type, alert: data[3] | (data[4] << 8), ring: data[5] | (data[6] << 8) };
   if (type === C.TYPE_TAG && data.length >= 5)
     return { type: type, owner: data[3] | (data[4] << 8) };
   return null;
 };
+
+// ── Commandes écrites par le bracelet sur la caractéristique CMD_UUID ────────
+
+exports.encodeStop = function () { return [C.CMD_STOP]; };
+// Sonner : [0x01 | CRC bracelet (2 LE) | durée en s]
+exports.encodeRing = function (braceletCrc, seconds) {
+  return [C.CMD_RING].concat(u16le(braceletCrc), [seconds & 0xFF]);
+};
+// Appairer : [0x02 | CRC bracelet (2 LE)]
+exports.encodePair = function (braceletCrc) { return [C.CMD_PAIR].concat(u16le(braceletCrc)); };
 
 // ── Mesures ──────────────────────────────────────────────────────────────────
 
@@ -109,7 +126,12 @@ function listToSet(list) {
  * Machine d'état du bracelet.
  *   ownCrc : identifiant compact du bracelet
  *   saved  : état persistant (résultat de toJSON()) ou undefined
- *   emit   : function(event, data) — "paired", "unpaired", "persist", "reached", "tripEnd"
+ *   emit   : function(event, data) — "pairRequest", "paired", "unpaired", "persist", "reached",
+ *            "tripEnd", "ringFailed"
+ *
+ * Les connexions sont faites par l'appelant (module de liaison de la montre) :
+ *   - sur "pairRequest", il envoie la commande d'appairage puis appelle confirmPair() ou pairFailed() ;
+ *   - il suit tick().ringTarget et appelle ringStarted() / ringFailed().
  */
 exports.createBracelet = function (ownCrc, saved, emit) {
   saved = saved || {};
@@ -124,9 +146,10 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     snoozed:   listToSet(saved.snoozed),
     reached:   listToSet(saved.reached),
     beacons:   {},     // addr → mesure (volatile)
-    ringCrc:   0,      // N.I.C.O. : sonnerie demandée
-    ringUntil: 0,
-    trailRing: 0,      // Ti Poucet : balise désignée au dernier tick
+    ringAddr:  null,   // N.I.C.O. : balise à faire sonner (demande en cours)
+    ringUntil: 0,      // N.I.C.O. : fin de la sonnerie, fixée quand elle démarre réellement
+    ringOn:    null,   // balise dont la sonnerie est établie (connexion + commande acquittée)
+    trailRing: null,   // Ti Poucet : balise visée au dernier tick
     tripEndSignalled: false
   };
 
@@ -135,7 +158,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
   function beacon(addr) {
     var b = s.beacons[addr];
     if (!b) b = s.beacons[addr] = { addr: addr, crc: crc16(addr), rssi: null, ema: null,
-                                    dist: null, lastSeen: null, pairStart: null, out: true };
+                                    dist: null, lastSeen: null, pairStart: null, pairPending: false, out: true };
     return b;
   }
 
@@ -170,7 +193,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     });
   }
 
-  function ringActive(now) { return s.ringCrc !== 0 && now < s.ringUntil; }
+  function clearRing() { s.ringAddr = null; s.ringUntil = 0; s.ringOn = null; }
 
   var self = {
     state: s,
@@ -198,34 +221,69 @@ exports.createBracelet = function (ownCrc, saved, emit) {
           persist();
           return;
         }
-      } else {
+      } else if (!b.pairPending) {
+        // Contact tenu PAIRING_MS → demande d'appairage ; c'est la balise qui décide (confirmPair / pairFailed)
         if (rssi >= C.PAIRING_RSSI) {
           if (b.pairStart === null) b.pairStart = now;
           else if (now - b.pairStart >= C.PAIRING_MS) {
-            s.paired[addr] = true;
             b.pairStart = null;
-            emit("paired", addr);
-            persist();
+            b.pairPending = true;
+            emit("pairRequest", addr);
           }
         } else b.pairStart = null;
       }
 
-      if (s.paired[addr]) {
+      // Mesurée dès la demande d'appairage : à la confirmation, la balise n'est pas « hors de portée » faute de mesure
+      if (s.paired[addr] || b.pairPending) {
         b.ema = exports.ema(b.ema, rssi);
         b.dist = exports.distance(b.ema);
       }
     },
 
+    // La balise a accepté la commande d'appairage
+    confirmPair: function (addr) {
+      var b = beacon(addr);
+      b.pairPending = false; b.pairStart = null;
+      if (s.paired[addr]) return;
+      s.paired[addr] = true;
+      emit("paired", addr);
+      persist();
+    },
+
+    // Connexion impossible ou commande refusée : il faudra de nouveau PAIRING_MS de contact
+    pairFailed: function (addr) {
+      var b = s.beacons[addr];
+      if (b) { b.pairPending = false; b.pairStart = null; b.ema = null; b.dist = null; }
+    },
+
+    // La sonnerie de cette balise est établie : en N.I.C.O., les RING_MS partent de maintenant
+    ringStarted: function (addr, now) {
+      s.ringOn = addr;
+      if (s.mode === "nico" && s.ringAddr === addr && !s.ringUntil) s.ringUntil = now + C.RING_MS;
+    },
+
+    // Connexion impossible ou perdue. N.I.C.O. : la sonnerie est abandonnée, avec un retour d'échec
+    // si elle n'avait pas démarré. Ti Poucet : l'appelant réessaie tant que la cible ne change pas.
+    ringFailed: function (addr) {
+      if (s.ringOn === addr) s.ringOn = null;
+      if (s.mode !== "nico" || s.ringAddr !== addr) return;
+      var started = !!s.ringUntil;
+      clearRing();
+      if (!started) emit("ringFailed", addr);
+    },
+
     /*
      * À appeler périodiquement. Retourne :
-     *   { alertCrc, ringCrc, vibrate }  — vibrate : alerte vibrante N.I.C.O. active
+     *   { ringTarget, vibrate }
+     *     ringTarget : adresse de la balise à faire sonner, ou null
+     *     vibrate    : alerte vibrante N.I.C.O. active
      */
     tick: function (now) {
-      var res = { alertCrc: 0, ringCrc: 0, vibrate: false };
+      var res = { ringTarget: null, vibrate: false };
 
       // Oubli des balises non appairées disparues (mémoire limitée)
       for (var a in s.beacons)
-        if (!s.paired[a] && !alive(s.beacons[a], now)) delete s.beacons[a];
+        if (!s.paired[a] && !s.beacons[a].pairPending && !alive(s.beacons[a], now)) delete s.beacons[a];
 
       if (!s.enabled) return res;
 
@@ -238,13 +296,10 @@ exports.createBracelet = function (ownCrc, saved, emit) {
         }
         if (changed) persist();
 
-        var oor = outOfRange(now, true);
-        var alertBeacon = nearest(oor, now);
-        res.alertCrc = alertBeacon ? alertBeacon.crc : 0;
-        res.vibrate = oor.some(function (b) { return !s.snoozed[b.addr]; });
+        res.vibrate = outOfRange(now, false).length > 0;
 
-        if (s.ringCrc && now >= s.ringUntil) s.ringCrc = 0;
-        res.ringCrc = s.ringCrc;
+        if (s.ringAddr && s.ringUntil && now >= s.ringUntil) clearRing();
+        res.ringTarget = s.ringAddr;
       } else {
         // Ti Poucet
         var candidates = [], anyAlive = false;
@@ -266,8 +321,9 @@ exports.createBracelet = function (ownCrc, saved, emit) {
           s.tripEndSignalled = true;
           emit("tripEnd");
         }
-        res.ringCrc = s.trailRing = (target && !s.paused) ? target.crc : 0;
+        res.ringTarget = s.trailRing = (target && !s.paused) ? target.addr : null;
       }
+      if (s.ringOn && s.ringOn !== res.ringTarget) s.ringOn = null;
       return res;
     },
 
@@ -278,7 +334,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     nextAction: function (now) {
       if (!s.enabled) return "disabled";
       if (s.mode === "trail") return s.paused ? "resumed" : "paused";
-      if (ringActive(now)) return "ringCancelled";
+      if (s.ringAddr) return "ringCancelled";
       if (outOfRange(now, false).length) return "snoozed";
       return pairedBeacons().length ? "ring" : "noBeacon";
     },
@@ -290,13 +346,13 @@ exports.createBracelet = function (ownCrc, saved, emit) {
         s.paused = what === "paused";
         persist();
       } else if (what === "ringCancelled") {
-        s.ringCrc = 0;
+        clearRing();
       } else if (what === "snoozed") {
         outOfRange(now, false).forEach(function (b) { s.snoozed[b.addr] = true; });
         persist();
       } else if (what === "ring") {
-        s.ringCrc = nearest(pairedBeacons(), now).crc;
-        s.ringUntil = now + C.RING_MS;
+        s.ringAddr = nearest(pairedBeacons(), now).addr;
+        s.ringUntil = 0;   // fixé par ringStarted()
       }
       return what;
     },
@@ -304,14 +360,14 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     setMode: function (mode) {
       s.mode = mode === "trail" ? "trail" : "nico";
       s.reached = {}; s.snoozed = {}; s.paused = false;
-      s.ringCrc = 0; s.tripEndSignalled = false;
+      clearRing(); s.trailRing = null; s.tripEndSignalled = false;
       persist();
     },
 
     // N.I.C.O. : périmètre en mètres (l'une des valeurs de C.PERIMETERS)
     setPerimeter: function (m) { s.perimeter = validPerimeter(m); persist(); },
 
-    setEnabled: function (on) { s.enabled = !!on; s.ringCrc = 0; persist(); },
+    setEnabled: function (on) { s.enabled = !!on; clearRing(); s.trailRing = null; persist(); },
 
     newTrip: function () {
       s.reached = {}; s.paused = false; s.tripEndSignalled = false;
@@ -320,20 +376,20 @@ exports.createBracelet = function (ownCrc, saved, emit) {
 
     forget: function () {
       s.paired = {}; s.snoozed = {}; s.reached = {};
-      s.beacons = {}; s.ringCrc = 0; s.tripEndSignalled = false;
+      s.beacons = {}; clearRing(); s.trailRing = null; s.tripEndSignalled = false;
       persist();
     },
 
     // Balises appairées triées (distance croissante, non vivantes en dernier) — pour l'affichage
     list: function (now) {
-      var crcRing = s.mode === "nico" ? s.ringCrc : s.trailRing;
       return pairedBeacons().sort(function (a, b) { return sortKey(a, now) - sortKey(b, now); })
         .map(function (b) {
           return { addr: b.addr, crc: b.crc, dist: measured(b, now) ? b.dist : null,
                    lastDist: b.dist, age: b.lastSeen === null ? null : now - b.lastSeen,  // balise perdue : dernière estimation
                    rssi: b.rssi, ema: b.ema, out: updateOut(b, now),
                    snoozed: !!s.snoozed[b.addr], reached: !!s.reached[b.addr],
-                   ringing: crcRing !== 0 && crcRing === b.crc };
+                   ringing: s.ringOn === b.addr,
+                   ringPending: s.ringOn !== b.addr && (s.mode === "nico" ? s.ringAddr : s.trailRing) === b.addr };
         });
     },
 
@@ -347,51 +403,62 @@ exports.createBracelet = function (ownCrc, saved, emit) {
   return self;
 };
 
+// @bracelet-only-end
+
 // ── Balise ───────────────────────────────────────────────────────────────────
 
 /*
- * Machine d'état de la balise.
- *   ownCrc   : identifiant compact de la balise
+ * Machine d'état de la balise. Elle ne scanne jamais : tout lui arrive par les commandes
+ * qu'un bracelet connecté écrit sur CMD_UUID.
  *   ownerCrc : bracelet propriétaire persistant (0 = non appairée)
  *   emit     : function(event, data) — "adopted" (persister + LED verte 1 s)
  */
-exports.createTag = function (ownCrc, ownerCrc, emit) {
+exports.createTag = function (ownerCrc, emit) {
   emit = emit || function () {};
-  var t = { owner: ownerCrc || 0, lastSeen: null, alert: false, ringReq: false, acked: false };
-
-  function fresh(now) { return t.lastSeen !== null && now - t.lastSeen < C.TAG_STALE_MS; }
+  var t = { owner: ownerCrc || 0, ringUntil: 0, acked: false };
 
   var self = {
     state: t,
 
-    onBraceletFrame: function (addr, rssi, frame, now) {
-      var crc = crc16(addr);
-      if (rssi >= C.PAIRING_RSSI && crc !== t.owner) {
-        t.owner = crc;
-        t.alert = false; t.ringReq = false; t.acked = false;
-        emit("adopted", crc);
+    /*
+     * Commande reçue. `rssi` : signal de la connexion mesuré par la balise (null si inconnu).
+     * Retourne "ok" ou "refused".
+     */
+    onCommand: function (data, rssi, now) {
+      if (!data || !data.length) return "refused";
+      var cmd = data[0];
+      if (cmd === C.CMD_STOP) { t.ringUntil = 0; return "ok"; }
+      if (data.length < 3) return "refused";
+      var crc = data[1] | (data[2] << 8);
+      if (cmd === C.CMD_RING) {
+        if (data.length < 4 || !t.owner || crc !== t.owner) return "refused";
+        t.ringUntil = now + Math.min(data[3], C.RING_MAX_S) * 1000;
+        return "ok";
       }
-      if (crc !== t.owner) return;
-      t.lastSeen = now;
-      t.alert = frame.alert !== 0 && frame.alert === ownCrc;
-      var req = frame.ring !== 0 && frame.ring === ownCrc;
-      if (!req) t.acked = false; // le bracelet ne nous désigne plus → réarmer
-      t.ringReq = req;
+      if (cmd === C.CMD_PAIR) {
+        // On n'adopte qu'un bracelet que l'on mesure soi-même au contact
+        if (!crc || rssi === null || rssi === undefined || rssi < C.TAG_PAIRING_RSSI) return "refused";
+        t.owner = crc;
+        t.ringUntil = 0;
+        emit("adopted", crc);
+        return "ok";
+      }
+      return "refused";
     },
 
-    isRinging: function (now) { return t.ringReq && !t.acked && fresh(now); },
+    // Fin de connexion : silence, et l'acquittement est levé pour la prochaine connexion
+    onDisconnect: function () { t.ringUntil = 0; t.acked = false; },
 
-    // Appui bouton : "acked" (sonnerie acquittée) ou "flash" (afficher l'état)
+    isRinging: function (now) { return now < t.ringUntil && !t.acked; },
+
+    // Appui bouton : "acked" (sonnerie acquittée jusqu'à la fin de la connexion) ou "flash" (afficher l'état)
     button: function (now) {
       if (self.isRinging(now)) { t.acked = true; return "acked"; }
       return "flash";
     },
 
-    // "blue" | "green" | "red"
-    color: function (now) {
-      if (!t.owner) return "blue";
-      return fresh(now) && !t.alert ? "green" : "red";
-    }
+    // "blue" (non appairée) | "green" (appairée)
+    color: function () { return t.owner ? "green" : "blue"; }
   };
   return self;
 };

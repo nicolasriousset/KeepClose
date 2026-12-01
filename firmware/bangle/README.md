@@ -27,14 +27,14 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
 | Triangle rouge ! | Au moins une balise est hors de portée |
 | Tiret gris | KeepClose désactivé |
 
-- **Appairer** : coller la balise contre la montre pendant 3 s. La montre vibre 3 fois.
+- **Appairer** : coller la balise contre la montre pendant 3 s. La montre se connecte à la balise ; quand la balise a accepté, la montre vibre 3 fois (quelques secondes de plus au total).
 - **Bouton de la montre**, c'est l'action unique. Depuis n'importe quel écran, il agit **pendant une alerte ou une sonnerie** ; le reste du temps, il garde son rôle habituel et l'action se fait depuis l'app KeepClose :
   - **N.I.C.O.** :
     - si une sonnerie est en cours, l'arrêter ;
     - sinon, si l'alerte vibre, la mettre en sourdine jusqu'au retour de la balise ;
-    - sinon, faire sonner la balise la plus proche (10 s maximum).
+    - sinon, faire sonner la balise la plus proche (10 s maximum). La montre se connecte à la balise : la sonnerie démarre en quelques secondes, et l'app affiche « ... » puis « SON ».
   - **Ti Poucet** : mettre le guidage en pause, ou le reprendre (depuis l'app).
-  - Chaque action est confirmée par une vibration brève. Une vibration longue signale qu'il n'y a aucune balise à faire sonner.
+  - Chaque action est confirmée par une vibration brève. Une vibration longue signale qu'il n'y a aucune balise à faire sonner, ou que la balise est injoignable (au bout de 8 s).
 - **App KeepClose** (lanceur) :
   - balises triées par distance, batterie de la montre ;
   - grand bouton d'action en bas (le bouton physique fait la même chose, pour toutes les actions) ;
@@ -45,5 +45,10 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
 ## Incompatibilités connues
 
 - **Apps qui scannent le Bluetooth** (`NRF.setScan`) : elles remplacent le scan KeepClose. KeepClose le relance automatiquement si aucune trame n'a été reçue depuis 10 s, mais l'autre app perd alors le sien.
-- **Apps qui modifient l'advertising** sans passer par `Bangle.bleAdvert` : la trame KC peut disparaître jusqu'à 10 s, le temps que KeepClose la rétablisse.
-- La trame KC doit continuer d'être émise pendant une connexion Gadgetbridge (`whenConnected`). C'est à vérifier sur votre version du firmware Espruino (tâche 1.1 du change `validation-terrain-bangle-puck`).
+- **Apps qui se connectent à un appareil Bluetooth** (`NRF.connect`) : la montre ne tient qu'une connexion sortante à la fois. Pendant qu'une telle app est connectée, KeepClose ne peut ni appairer ni faire sonner une balise.
+- La montre doit pouvoir scanner pendant qu'elle est connectée à une balise, y compris quand un téléphone lui est connecté. C'est à vérifier sur votre version du firmware Espruino (tâche 1.1 du change `tag-commands-by-connection`).
+- **Changer d'app pendant une sonnerie** la coupe (le code d'arrière-plan est relancé). En Ti Poucet, le guidage se reconnecte seul.
+
+## Mise à jour depuis une version précédente
+
+La version 0.05 change le protocole : **la montre et toutes les balises doivent être mises à jour ensemble** (voir `../puck/README.md`). La montre n'émet plus de trame KeepClose ; elle se connecte aux balises pour les appairer et les faire sonner.

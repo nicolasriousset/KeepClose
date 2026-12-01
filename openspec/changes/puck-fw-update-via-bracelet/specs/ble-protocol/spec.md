@@ -1,9 +1,12 @@
 # Spec Delta
 
+<!-- Ce delta s'applique aux exigences telles que les laisse le change `tag-commands-by-connection`,
+     qui doit être archivé avant celui-ci. -->
+
 ## MODIFIED Requirements
 
 ### Requirement: Trame d'advertising de la balise
-La balise SHALL émettre en continu, toutes les 500 ms au plus, une trame dont le champ *manufacturer data* (company ID 0xFFFF) commence par l'octet `0x4B 0x43` (« KC »), suivi du type d'appareil `0x02` (balise). Viennent ensuite l'identifiant du bracelet propriétaire (2 octets petit-boutiste, 0x0000 si non appairée) et la version du firmware (1 octet). Une trame sans octet de version SHALL être lue comme version 0.
+La balise SHALL émettre en continu, toutes les 500 ms au plus, une trame connectable dont le champ *manufacturer data* (company ID 0xFFFF) commence par l'octet `0x4B 0x43` (« KC »), suivi du type d'appareil `0x02` (balise). Viennent ensuite l'identifiant du bracelet propriétaire (2 octets petit-boutiste, 0x0000 si non appairée) et la version du firmware (1 octet). Une trame sans octet de version SHALL être lue comme version 0. La balise SHALL continuer d'émettre cette trame pendant qu'un bracelet lui est connecté pour une commande.
 
 #### Scenario: Balise non appairée
 - **WHEN** une balise neuve est alimentée
@@ -13,6 +16,10 @@ La balise SHALL émettre en continu, toutes les 500 ms au plus, une trame dont l
 - **WHEN** une balise est appairée au bracelet d'identifiant 0x1A2B
 - **THEN** sa trame contient les octets `0x2B 0x1A` dans le champ « bracelet propriétaire »
 
+#### Scenario: Pendant une sonnerie
+- **WHEN** le bracelet est connecté à la balise pour la faire sonner
+- **THEN** le bracelet continue de recevoir la trame de cette balise et d'estimer sa distance
+
 #### Scenario: Version publiée
 - **WHEN** une balise exécute le firmware de version 3
 - **THEN** le dernier octet de sa trame vaut `0x03`
@@ -21,13 +28,22 @@ La balise SHALL émettre en continu, toutes les 500 ms au plus, une trame dont l
 - **WHEN** le bracelet reçoit une trame balise de 5 octets, sans octet de version
 - **THEN** il traite la balise normalement et considère sa version comme 0
 
-### Requirement: Échange sans connexion
-Les commandes d'alerte et de sonnerie SHALL être transmises uniquement par advertising. Aucune connexion BLE entre bracelet et balise ne SHALL être nécessaire au fonctionnement. Une connexion ponctuelle du bracelet vers une balise est admise uniquement pour la mise à jour du firmware de cette balise. Le service GATT « ring » du firmware XIAO n'est pas repris, et l'identification par nom BLE est abandonnée.
+### Requirement: Commandes par connexion
+Le bracelet SHALL transmettre ses commandes à une balise par une connexion BLE qu'il ouvre vers elle, et uniquement ainsi. Le bracelet SHALL n'entretenir qu'une connexion vers une balise à la fois, et la fermer dès qu'elle ne sert plus. Les commandes sont :
+- appairer (identifiant du bracelet) ;
+- sonner (identifiant du bracelet, durée en secondes) ;
+- arrêter la sonnerie.
+
+Cette même connexion unique sert aussi au transfert d'une mise à jour du firmware de la balise.
+
+#### Scenario: Aucune commande en attente
+- **WHEN** aucune sonnerie, aucun appairage ni aucune mise à jour n'est en cours
+- **THEN** le bracelet n'a aucune connexion ouverte vers une balise
 
 #### Scenario: Bracelet connecté à un téléphone
 - **WHEN** la Bangle.js 2 est connectée à un téléphone (Gadgetbridge ou App Loader)
-- **THEN** les balises continuent de recevoir l'état d'alerte et de sonnerie du bracelet
+- **THEN** le bracelet peut toujours se connecter à une balise pour lui transmettre une commande
 
-#### Scenario: Aucune connexion hors mise à jour
-- **WHEN** aucune mise à jour de firmware n'est en cours
-- **THEN** le bracelet n'établit aucune connexion BLE vers une balise
+#### Scenario: Mise à jour pendant une sonnerie
+- **WHEN** une mise à jour doit démarrer alors qu'une autre balise sonne
+- **THEN** le bracelet arrête d'abord la sonnerie et ferme sa connexion, puis ouvre celle de la mise à jour

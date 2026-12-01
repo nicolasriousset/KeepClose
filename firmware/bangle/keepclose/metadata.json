@@ -2,7 +2,7 @@
   "id": "keepclose",
   "name": "KeepClose",
   "shortName": "KeepClose",
-  "version": "0.04",
+  "version": "0.05",
   "description": "Alerte quand un objet muni d'une balise Puck.js (canne blanche...) s'éloigne, et guidage de balise en balise (Ti Poucet).",
   "icon": "app.png",
   "type": "app",
@@ -12,6 +12,7 @@
   "storage": [
     { "name": "kccommon", "url": "kccommon.js" },
     { "name": "keepclose.boot.js", "url": "keepclose.boot.js" },
+    { "name": "keepclose.link.js", "url": "keepclose.link.js" },
     { "name": "keepclose.wid.js", "url": "keepclose.wid.js" },
     { "name": "keepclose.app.js", "url": "keepclose.app.js" },
     { "name": "keepclose.settings.js", "url": "keepclose.settings.js" },

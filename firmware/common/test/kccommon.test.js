@@ -40,12 +40,6 @@ test("CRC indépendant de la casse et du suffixe de type d'adresse", () => {
 
 // ── 2.2 Trames ───────────────────────────────────────────────────────────────
 
-test("trame bracelet : aller-retour et petit-boutiste", () => {
-  const data = K.encodeBracelet(0x1A2B, 0x3C4D);
-  assert.deepEqual(data, [0x4B, 0x43, 0x01, 0x2B, 0x1A, 0x4D, 0x3C]);
-  assert.deepEqual(K.decode(0xFFFF, data), { type: 1, alert: 0x1A2B, ring: 0x3C4D });
-});
-
 test("trame balise : aller-retour, propriétaire 0x1A2B → octets 2B 1A", () => {
   const data = K.encodeTag(0x1A2B);
   assert.deepEqual(data.slice(3), [0x2B, 0x1A]);
@@ -57,7 +51,14 @@ test("trames étrangères rejetées", () => {
   assert.equal(K.decode(0x0059, K.encodeTag(1)), null);            // autre company ID
   assert.equal(K.decode(0xFFFF, [0x41, 0x42, 0x02, 0, 0]), null);    // mauvais préfixe
   assert.equal(K.decode(0xFFFF, [0x4B, 0x43, 0x07, 0, 0]), null);    // type inconnu
-  assert.equal(K.decode(0xFFFF, [0x4B, 0x43, 0x01, 0]), null);       // tronquée
+  assert.equal(K.decode(0xFFFF, [0x4B, 0x43, 0x02, 0]), null);       // tronquée
+  assert.equal(K.decode(0xFFFF, [0x4B, 0x43, 0x01, 0, 0, 0, 0]), null); // ancienne trame bracelet : ignorée
+});
+
+test("commandes : arrêter, sonner (CRC petit-boutiste + durée), appairer", () => {
+  assert.deepEqual(K.encodeStop(), [0x00]);
+  assert.deepEqual(K.encodeRing(0x1A2B, 15), [0x01, 0x2B, 0x1A, 15]);
+  assert.deepEqual(K.encodePair(0x1A2B), [0x02, 0x2B, 0x1A]);
 });
 
 // ── 2.3 Registre : EMA, distance, vivacité, hystérésis ───────────────────────
@@ -172,22 +173,58 @@ test("levée du snooze au retour sous périmètre × 0,9", () => {
 
 // ── 2.4 Appairage ────────────────────────────────────────────────────────────
 
-test("contact maintenu 3 s → appairée et persistée", () => {
+// Tient la balise au contact de t0 à t1 (trames toutes les 100 ms)
+function contact(b, addr, t0, t1) {
+  for (let t = t0; t <= t1; t += 100) b.onTagFrame(addr, -30, tagFrame(0), t);
+}
+const count = (b, ev) => b.events.filter(([e]) => e === ev).length;
+
+test("contact maintenu 3 s → demande d'appairage, appairée seulement après accord de la balise", () => {
   const b = bracelet([]);
-  for (let t = 0; t <= 3000; t += 100) b.onTagFrame(TAG_A, -30, tagFrame(0), t);
+  contact(b, TAG_A, 0, 3000);
+  assert.deepEqual(b.events, [["pairRequest", TAG_A]]);
+  assert.equal(b.isPaired(TAG_A), false);
+  b.confirmPair(TAG_A);
   assert.equal(b.isPaired(TAG_A), true);
-  assert.ok(b.events.some(([e]) => e === "paired"));
+  assert.equal(count(b, "paired"), 1);
   assert.deepEqual(b.events.filter(([e]) => e === "persist").pop()[1].paired, [TAG_A]);
+});
+
+test("balise tout juste appairée : déjà mesurée, donc aucune alerte parasite", () => {
+  const b = bracelet([]);
+  contact(b, TAG_A, 0, 3000);
+  b.confirmPair(TAG_A);
+  assert.deepEqual(b.tick(3000), { ringTarget: null, vibrate: false });
+  assert.equal(b.status(3000), "ok");
+});
+
+test("une seule demande d'appairage tant que la balise n'a pas répondu", () => {
+  const b = bracelet([]);
+  contact(b, TAG_A, 0, 9000);
+  b.tick(9000);
+  assert.equal(count(b, "pairRequest"), 1);
 });
 
 test("contact rompu à 2 s → délai remis à zéro", () => {
   const b = bracelet([]);
-  for (let t = 0; t <= 2000; t += 100) b.onTagFrame(TAG_A, -30, tagFrame(0), t);
+  contact(b, TAG_A, 0, 2000);
   b.onTagFrame(TAG_A, -60, tagFrame(0), 2100);
-  for (let t = 2200; t <= 5000; t += 100) b.onTagFrame(TAG_A, -30, tagFrame(0), t);
-  assert.equal(b.isPaired(TAG_A), false);
+  contact(b, TAG_A, 2200, 5000);
+  assert.equal(count(b, "pairRequest"), 0);
   b.onTagFrame(TAG_A, -30, tagFrame(0), 5200);
-  assert.equal(b.isPaired(TAG_A), true);
+  assert.equal(count(b, "pairRequest"), 1);
+});
+
+test("balise qui n'accepte pas → pas appairée, nouvelle tentative après 3 s de contact de plus", () => {
+  const b = bracelet([]);
+  contact(b, TAG_A, 0, 3000);
+  b.pairFailed(TAG_A);
+  assert.equal(b.isPaired(TAG_A), false);
+  assert.equal(count(b, "paired"), 0);
+  contact(b, TAG_A, 3100, 6000);
+  assert.equal(count(b, "pairRequest"), 1);   // 2,9 s : pas encore
+  b.onTagFrame(TAG_A, -30, tagFrame(0), 6100);
+  assert.equal(count(b, "pairRequest"), 2);
 });
 
 test("état persistant rechargé : balise toujours appairée", () => {
@@ -204,40 +241,29 @@ test("désappairage automatique quand la balise publie un autre bracelet", () =>
   b.onTagFrame(TAG_A, -70, tagFrame(K.crc16(OTHER_BRACELET)), 2000);
   assert.equal(b.isPaired(TAG_A), false);
   assert.ok(b.events.some(([e]) => e === "unpaired"));
-  assert.deepEqual(b.tick(2000), { alertCrc: 0, ringCrc: 0, vibrate: false });
+  assert.deepEqual(b.tick(2000), { ringTarget: null, vibrate: false });
 });
 
 test("oublier les balises", () => {
   const b = bracelet([TAG_A, TAG_B]);
   b.forget();
   assert.equal(b.status(0), "none");
-  assert.deepEqual(b.tick(0), { alertCrc: 0, ringCrc: 0, vibrate: false });
+  assert.deepEqual(b.tick(0), { ringTarget: null, vibrate: false });
 });
 
 // ── 2.5 N.I.C.O. ─────────────────────────────────────────────────────────────
 
-test("canne hors périmètre → vibration et balise publiée en alerte", () => {
+test("canne hors périmètre → vibration", () => {
   const b = bracelet([TAG_A]);
   const t = feed(b, TAG_A, 2, 0, 30);
-  const r = b.tick(t);
-  assert.equal(r.vibrate, true);
-  assert.equal(r.alertCrc, K.crc16(TAG_A));
+  assert.deepEqual(b.tick(t), { ringTarget: null, vibrate: true });
 });
 
-test("deux balises hors de portée → la plus proche publiée, non vivante classée la plus loin", () => {
-  const b = bracelet([TAG_A, TAG_B, TAG_C]);
-  let t = feed(b, TAG_B, 3, 0, 30);
-  feed(b, TAG_A, 1.2, 0, 30);
-  assert.equal(b.tick(t).alertCrc, K.crc16(TAG_A));
-});
-
-test("action pendant l'alerte → snooze, la vibration s'arrête mais l'alerte reste publiée", () => {
+test("action pendant l'alerte → snooze, la vibration s'arrête", () => {
   const b = bracelet([TAG_A]);
   const t = feed(b, TAG_A, 2, 0, 30);
   assert.equal(b.action(t), "snoozed");
-  const r = b.tick(t);
-  assert.equal(r.vibrate, false);
-  assert.equal(r.alertCrc, K.crc16(TAG_A));
+  assert.equal(b.tick(t).vibrate, false);
 });
 
 test("snooze levé au retour (≤ NEAR), nouvelle alerte si la balise repart", () => {
@@ -251,31 +277,58 @@ test("snooze levé au retour (≤ NEAR), nouvelle alerte si la balise repart", (
   assert.equal(b.tick(t).vibrate, true);
 });
 
-test("action sans alerte → sonnerie de la plus proche, arrêt auto à 10 s", () => {
+test("action sans alerte → la plus proche est la cible ; 10 s comptées depuis le démarrage réel", () => {
   const b = bracelet([TAG_A, TAG_B]);
   let t = feed(b, TAG_A, 0.3, 0, 30);
   feed(b, TAG_B, 0.2, 0, 30);
   assert.equal(b.action(t), "ring");
-  assert.equal(b.tick(t).ringCrc, K.crc16(TAG_B));
-  assert.equal(b.tick(t + C.RING_MS - 1).ringCrc, K.crc16(TAG_B));
-  assert.equal(b.tick(t + C.RING_MS).ringCrc, 0);
+  assert.equal(b.tick(t).ringTarget, TAG_B);
+  assert.equal(b.list(t).find((x) => x.addr === TAG_B).ringing, false);  // connexion en cours
+  assert.equal(b.tick(t + 4000).ringTarget, TAG_B);                      // pas de décompte avant le démarrage
+  b.ringStarted(TAG_B, t + 4000);
+  assert.equal(b.list(t + 4000).find((x) => x.addr === TAG_B).ringing, true);
+  assert.equal(b.tick(t + 4000 + C.RING_MS - 1).ringTarget, TAG_B);
+  assert.equal(b.tick(t + 4000 + C.RING_MS).ringTarget, null);
+  assert.equal(b.list(t + 4000 + C.RING_MS).find((x) => x.addr === TAG_B).ringing, false);
 });
 
 test("action pendant la sonnerie → annulation prioritaire sur le snooze", () => {
   const b = bracelet([TAG_A]);
   let t = feed(b, TAG_A, 0.3, 0, 30);
   b.action(t);
+  b.ringStarted(TAG_A, t);
   t = feed(b, TAG_A, 2, t, 30);           // la balise s'éloigne pendant la sonnerie
   assert.equal(b.action(t), "ringCancelled");
-  assert.equal(b.tick(t).ringCrc, 0);
-  assert.equal(b.tick(t).vibrate, true);  // l'alerte n'a pas été snoozée
+  assert.deepEqual(b.tick(t), { ringTarget: null, vibrate: true });  // l'alerte n'a pas été snoozée
 });
 
-test("sonnerie d'une balise appairée non vivante si aucune n'est vivante", () => {
+test("annulation possible pendant la connexion, avant que la balise sonne", () => {
+  const b = bracelet([TAG_A]);
+  const t = feed(b, TAG_A, 0.3, 0, 30);
+  b.action(t);
+  assert.equal(b.action(t), "ringCancelled");
+  assert.equal(b.tick(t).ringTarget, null);
+});
+
+test("balise injoignable → sonnerie abandonnée et retour d'échec", () => {
   const b = bracelet([TAG_A]);
   assert.equal(b.action(0), "snoozed");   // jamais vue → hors de portée → alerte → snooze
-  assert.equal(b.action(0), "ring");
-  assert.equal(b.tick(0).ringCrc, K.crc16(TAG_A));
+  assert.equal(b.action(0), "ring");      // seule balise connue, même non vivante
+  assert.equal(b.tick(0).ringTarget, TAG_A);
+  b.ringFailed(TAG_A);
+  assert.equal(count(b, "ringFailed"), 1);
+  assert.equal(b.tick(0).ringTarget, null);
+  assert.equal(b.nextAction(0), "ring");
+});
+
+test("connexion perdue pendant une sonnerie établie → fin silencieuse", () => {
+  const b = bracelet([TAG_A]);
+  const t = feed(b, TAG_A, 0.3, 0, 30);
+  b.action(t);
+  b.ringStarted(TAG_A, t);
+  b.ringFailed(TAG_A);
+  assert.equal(count(b, "ringFailed"), 0);
+  assert.equal(b.tick(t).ringTarget, null);
 });
 
 test("nextAction annonce l'action sans l'exécuter, y compris après un snooze", () => {
@@ -293,11 +346,13 @@ test("action sans balise appairée → noBeacon", () => {
   assert.equal(bracelet([]).action(0), "noBeacon");
 });
 
-test("désactivé → aucune trame, aucune alerte", () => {
+test("désactivé → aucune sonnerie, aucune alerte, sonnerie en cours abandonnée", () => {
   const b = bracelet([TAG_A]);
+  const t = feed(b, TAG_A, 0.3, 0, 30);
+  b.action(t);
   b.setEnabled(false);
-  assert.deepEqual(b.tick(0), { alertCrc: 0, ringCrc: 0, vibrate: false });
-  assert.equal(b.action(0), "disabled");
+  assert.deepEqual(b.tick(t), { ringTarget: null, vibrate: false });
+  assert.equal(b.action(t), "disabled");
 });
 
 // ── 2.6 Ti Poucet ────────────────────────────────────────────────────────────
@@ -313,7 +368,7 @@ function trail() {
 test("Ti Poucet : la plus proche non atteinte sonne, aucune alerte ni vibration", () => {
   const b = trail();
   const r = b.tick(3000);
-  assert.deepEqual(r, { alertCrc: 0, ringCrc: K.crc16(TAG_A), vibrate: false });
+  assert.deepEqual(r, { ringTarget: TAG_A, vibrate: false });
 });
 
 test("Ti Poucet : balise atteinte (< 1 m) → la suivante sonne immédiatement", () => {
@@ -321,7 +376,7 @@ test("Ti Poucet : balise atteinte (< 1 m) → la suivante sonne immédiatement",
   const t = feed(b, TAG_A, 0.8, 3000, 80);
   feed(b, TAG_B, 6, t - 1000, 10);
   feed(b, TAG_C, 9, t - 1000, 10);
-  assert.equal(b.tick(t).ringCrc, K.crc16(TAG_B));
+  assert.equal(b.tick(t).ringTarget, TAG_B);
   assert.ok(b.events.some(([e, d]) => e === "reached" && d === TAG_A));
 });
 
@@ -330,7 +385,7 @@ test("Ti Poucet : fin de trajet signalée une seule fois, puis plus de sonnerie"
   let t = 3000;
   for (const tag of [TAG_A, TAG_B, TAG_C]) { t = feed(b, tag, 0.5, t, 120); b.tick(t); }
   feed(b, TAG_A, 0.5, t - 1000, 10); feed(b, TAG_B, 0.5, t - 1000, 10);
-  assert.equal(b.tick(t).ringCrc, 0);
+  assert.equal(b.tick(t).ringTarget, null);
   b.tick(t + 100);
   assert.equal(b.events.filter(([e]) => e === "tripEnd").length, 1);
 });
@@ -341,15 +396,35 @@ test("Ti Poucet : nouveau trajet → toutes redeviennent candidates", () => {
   b.tick(t);
   feed(b, TAG_A, 3, t, 200);
   b.newTrip();
-  assert.equal(b.tick(t + 20000).ringCrc, K.crc16(TAG_A));
+  feed(b, TAG_A, 3, t + 19000, 10);
+  assert.equal(b.tick(t + 20000).ringTarget, TAG_A);
 });
 
 test("Ti Poucet : pause / reprise par l'action", () => {
   const b = trail();
   assert.equal(b.action(3000), "paused");
-  assert.equal(b.tick(3000).ringCrc, 0);
+  assert.equal(b.tick(3000).ringTarget, null);
   assert.equal(b.action(3000), "resumed");
-  assert.equal(b.tick(3000).ringCrc, K.crc16(TAG_A));
+  assert.equal(b.tick(3000).ringTarget, TAG_A);
+});
+
+test("Ti Poucet : connexion perdue → la cible reste visée (l'appelant réessaie), sans retour d'échec", () => {
+  const b = trail();
+  b.tick(3000);
+  b.ringStarted(TAG_A, 3000);
+  assert.equal(b.list(3000).find((x) => x.addr === TAG_A).ringing, true);
+  b.ringFailed(TAG_A);
+  assert.equal(b.list(3000).find((x) => x.addr === TAG_A).ringing, false);
+  assert.equal(b.tick(3000).ringTarget, TAG_A);
+  assert.equal(count(b, "ringFailed"), 0);
+});
+
+test("Ti Poucet : la sonnerie établie ne dure pas 10 s, elle suit la cible", () => {
+  const b = trail();
+  b.tick(3000);
+  b.ringStarted(TAG_A, 3000);
+  feed(b, TAG_A, 3, 3000 + C.RING_MS, 10);
+  assert.equal(b.tick(4000 + C.RING_MS).ringTarget, TAG_A);
 });
 
 test("changement de mode → atteintes effacées, alerte vibrante coupée en Ti Poucet", () => {
@@ -362,65 +437,90 @@ test("changement de mode → atteintes effacées, alerte vibrante coupée en Ti 
 
 // ── 2.7 Balise ───────────────────────────────────────────────────────────────
 
-const TAG_OWN = K.crc16(TAG_A);
-const bf = (alert, ring) => ({ type: C.TYPE_BRACELET, alert, ring });
+const CONTACT = C.TAG_PAIRING_RSSI + 5, FAR = C.TAG_PAIRING_RSSI - 20;
+const OTHER = K.crc16(OTHER_BRACELET);
 
 function tag(owner) {
   const ev = [];
-  const t = K.createTag(TAG_OWN, owner, (e, d) => ev.push([e, d]));
+  const t = K.createTag(owner, (e, d) => ev.push([e, d]));
   t.events = ev;
   return t;
 }
 
-test("balise neuve : bleue ; adoption au contact → événement et verte", () => {
+test("balise neuve : bleue ; appairage au contact → adoptée et verte", () => {
   const t = tag(0);
-  assert.equal(t.color(0), "blue");
-  t.onBraceletFrame(BRACELET, -30, bf(0, 0), 0);
+  assert.equal(t.color(), "blue");
+  assert.equal(t.onCommand(K.encodePair(OWN), CONTACT, 0), "ok");
   assert.deepEqual(t.events, [["adopted", OWN]]);
-  assert.equal(t.color(0), "green");
+  assert.equal(t.color(), "green");
 });
 
 test("changement de propriétaire au contact d'un autre bracelet", () => {
   const t = tag(OWN);
-  t.onBraceletFrame(OTHER_BRACELET, -30, bf(0, 0), 0);
-  assert.equal(t.state.owner, K.crc16(OTHER_BRACELET));
+  assert.equal(t.onCommand(K.encodePair(OTHER), CONTACT, 0), "ok");
+  assert.equal(t.state.owner, OTHER);
 });
 
-test("bracelet propriétaire loin : pas d'adoption par un autre bracelet lointain", () => {
+test("tentative d'appairage à distance, ou sans mesure de signal → refusée", () => {
   const t = tag(OWN);
-  t.onBraceletFrame(OTHER_BRACELET, -70, bf(TAG_OWN, TAG_OWN), 0);
+  assert.equal(t.onCommand(K.encodePair(OTHER), FAR, 0), "refused");
+  assert.equal(t.onCommand(K.encodePair(OTHER), null, 0), "refused");
+  assert.equal(t.onCommand(K.encodePair(0), CONTACT, 0), "refused");
   assert.equal(t.state.owner, OWN);
-  assert.equal(t.isRinging(0), false);   // ordre d'un autre bracelet ignoré
-  assert.equal(t.color(0), "red");       // propriétaire jamais reçu → périmé
+  assert.deepEqual(t.events, []);
 });
 
-test("alerte → rouge ; trame périmée (6 s) → rouge", () => {
+test("balise désignée par son propriétaire → sonne pendant la durée demandée", () => {
   const t = tag(OWN);
-  t.onBraceletFrame(BRACELET, -70, bf(TAG_OWN, 0), 0);
-  assert.equal(t.color(0), "red");
-  t.onBraceletFrame(BRACELET, -70, bf(0, 0), 100);
-  assert.equal(t.color(100), "green");
-  assert.equal(t.color(100 + C.TAG_STALE_MS), "red");
+  assert.equal(t.onCommand(K.encodeRing(OWN, 10), FAR, 1000), "ok");
+  assert.equal(t.isRinging(1000), true);
+  assert.equal(t.isRinging(10999), true);
+  assert.equal(t.isRinging(11000), false);
 });
 
-test("sonnerie seulement si désignée ; s'arrête si le bracelet n'est plus reçu", () => {
+test("ordre d'un autre bracelet, ou balise non appairée → ne sonne pas", () => {
   const t = tag(OWN);
-  t.onBraceletFrame(BRACELET, -70, bf(0, 0x1234), 0);
+  assert.equal(t.onCommand(K.encodeRing(OTHER, 10), CONTACT, 0), "refused");
   assert.equal(t.isRinging(0), false);
-  t.onBraceletFrame(BRACELET, -70, bf(0, TAG_OWN), 100);
-  assert.equal(t.isRinging(100), true);
-  assert.equal(t.isRinging(100 + C.TAG_STALE_MS), false);
+  assert.equal(tag(0).onCommand(K.encodeRing(0, 10), CONTACT, 0), "refused");
 });
 
-test("acquittement : silence tant que désignée, réarmé quand le bracelet cesse de la désigner", () => {
+test("durée bornée à 30 s ; renouvellement ; commande d'arrêt", () => {
   const t = tag(OWN);
-  t.onBraceletFrame(BRACELET, -70, bf(0, TAG_OWN), 0);
+  t.onCommand(K.encodeRing(OWN, 200), FAR, 0);
+  assert.equal(t.isRinging(C.RING_MAX_S * 1000 - 1), true);
+  assert.equal(t.isRinging(C.RING_MAX_S * 1000), false);
+  t.onCommand(K.encodeRing(OWN, 15), FAR, 0);
+  t.onCommand(K.encodeRing(OWN, 15), FAR, 10000);     // renouvelée avant expiration
+  assert.equal(t.isRinging(20000), true);
+  assert.equal(t.onCommand(K.encodeStop(), FAR, 20000), "ok");
+  assert.equal(t.isRinging(20000), false);
+});
+
+test("fin de connexion → silence", () => {
+  const t = tag(OWN);
+  t.onCommand(K.encodeRing(OWN, 15), FAR, 0);
+  t.onDisconnect();
+  assert.equal(t.isRinging(100), false);
+});
+
+test("acquittement : silence jusqu'à la fin de la connexion, même si la commande est renouvelée", () => {
+  const t = tag(OWN);
+  t.onCommand(K.encodeRing(OWN, 15), FAR, 0);
   assert.equal(t.button(0), "acked");
-  t.onBraceletFrame(BRACELET, -70, bf(0, TAG_OWN), 500);
-  assert.equal(t.isRinging(500), false);
-  t.onBraceletFrame(BRACELET, -70, bf(0, 0), 1000);
-  t.onBraceletFrame(BRACELET, -70, bf(0, TAG_OWN), 1500);
-  assert.equal(t.isRinging(1500), true);
+  t.onCommand(K.encodeRing(OWN, 15), FAR, 5000);
+  assert.equal(t.isRinging(5000), false);
+  t.onDisconnect();
+  t.onCommand(K.encodeRing(OWN, 15), FAR, 9000);      // nouvelle connexion
+  assert.equal(t.isRinging(9000), true);
+});
+
+test("commandes malformées → refusées", () => {
+  const t = tag(OWN);
+  assert.equal(t.onCommand([], CONTACT, 0), "refused");
+  assert.equal(t.onCommand([0x01, 0x2B], CONTACT, 0), "refused");
+  assert.equal(t.onCommand([0x01, OWN & 255, OWN >> 8], CONTACT, 0), "refused");  // durée absente
+  assert.equal(t.onCommand([0x7F, 0, 0, 0], CONTACT, 0), "refused");
 });
 
 test("bouton hors sonnerie → flash d'état", () => {

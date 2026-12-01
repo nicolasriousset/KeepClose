@@ -23,7 +23,7 @@ Les deux appareils tournent sous [Espruino](https://www.espruino.com/) (JavaScri
 
 ## Fonctionnement
 
-- **Appairage** : coller la balise contre la montre pendant 3 s. La montre vibre 3 fois et la LED de la balise s'allume en vert 1 s. Une balise n'appartient qu'à un seul bracelet ; si un autre bracelet la reprend, le premier la désappaire automatiquement.
+- **Appairage** : coller la balise contre la montre pendant 3 s. La montre se connecte à la balise ; quand celle-ci accepte, la montre vibre 3 fois et la LED de la balise s'allume en vert 1 s. Une balise n'appartient qu'à un seul bracelet ; si un autre bracelet la reprend, le premier la désappaire automatiquement.
 - **Mode N.I.C.O.** (par défaut) : la montre vibre chaque seconde quand une balise appairée sort du périmètre (réglable : 0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut, avec hystérésis).
 - **Mode Ti Poucet** : on dépose des balises le long d'un chemin. Au retour, la balise non encore atteinte la plus proche sonne. Une fois atteinte (moins de 1 m), c'est la suivante qui sonne. Deux vibrations longues signalent la fin du trajet.
 - **Action unique** : le **bouton de la montre**, depuis n'importe quel écran pendant une alerte ou une sonnerie, et à tout moment dans l'app KeepClose.
@@ -38,7 +38,7 @@ Les deux appareils tournent sous [Espruino](https://www.espruino.com/) (JavaScri
   - vert ✓ : à portée ;
   - rouge ! : hors de portée.
 
-  **LEDs de la balise** : un flash de la même couleur toutes les 2,5 s environ.
+  **LEDs de la balise** : aucune au repos, pour économiser la pile. Un appui sur son bouton donne un flash bleu (non appairée) ou vert (appairée).
 
 Le détail d'utilisation et d'installation se trouve dans [`firmware/bangle/README.md`](firmware/bangle/README.md) et [`firmware/puck/README.md`](firmware/puck/README.md).
 
@@ -46,14 +46,14 @@ Le détail d'utilisation et d'installation se trouve dans [`firmware/bangle/READ
 
 ## Architecture logicielle
 
-Le bracelet et les balises communiquent **uniquement par advertising BLE**, sans connexion. Le bracelet publie la balise en alerte et la balise à faire sonner ; chaque balise publie son bracelet propriétaire. Le format exact est décrit dans [`firmware/README.md`](firmware/README.md#protocole-ble-résumé).
+Chaque balise émet en continu une trame BLE qui publie son bracelet propriétaire ; elle n'écoute jamais la radio, ce qui préserve sa pile. Le bracelet scanne ces trames pour estimer les distances. Pour appairer une balise ou la faire sonner, il s'y **connecte** le temps nécessaire. Le format exact est décrit dans [`firmware/README.md`](firmware/README.md#protocole-ble-résumé).
 
 ```
 firmware/
 ├── common/
 │   ├── kccommon.js          # logique partagée et testable (protocole, distance, N.I.C.O., Ti Poucet, balise)
 │   └── test/                # tests unitaires Node
-├── bangle/keepclose/        # app Bangle.js 2 : boot (surveillance), widget, app, réglages
+├── bangle/keepclose/        # app Bangle.js 2 : boot (surveillance), link (connexions), widget, app, réglages
 ├── puck/
 │   ├── kc-tag.js            # source du firmware balise
 │   └── dist/kc-tag.js       # firmware balise à envoyer (généré)

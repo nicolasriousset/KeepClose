@@ -4,12 +4,13 @@
 
 Voir `proposal.md` pour la motivation. État actuel du code qui conditionne l'approche :
 
-- **Installation de la balise** : le firmware balise est installé avec le Web IDE, en mode « Flash ». Le code est alors écrit dans le fichier Storage `.bootcde`, exécuté à chaque démarrage. Le fichier généré `firmware/puck/dist/kc-tag.js` fait environ 21 Ko : `kccommon` y est inliné et les commentaires conservés. Un envoi « en RAM » sature déjà la mémoire du Puck (voir `firmware/puck/README.md`).
+- **Installation de la balise** : le firmware balise est installé avec le Web IDE, en mode « Flash ». Le code est alors écrit dans le fichier Storage `.bootcde`, exécuté à chaque démarrage. Le fichier généré `firmware/puck/dist/kc-tag.js` fait environ 12,5 Ko : la partie de `kccommon` utile à la balise y est inlinée et les commentaires conservés. Un envoi « en RAM » sature déjà la mémoire du Puck (voir `firmware/puck/README.md`).
 - **État persistant de la balise** : le bracelet propriétaire est stocké dans `kctag.json`, distinct de `.bootcde`.
 - **Absence de version** : la balise publie `[4B 43 02 | owner(2)]`, sans version. `kccommon.decode` accepte les trames de 5 octets ou plus, donc un octet de plus est ignoré par le code actuel.
+- **Prérequis** : ce design suppose le change `tag-commands-by-connection` implémenté. La balise n'a alors plus aucun timer au repos, elle expose un service de commande, et la montre dispose d'un module de liaison (`keepclose.link.js`) qui gère une seule connexion à la fois. `build.js` retire déjà du firmware balise la logique réservée au bracelet (environ 12,5 Ko générés).
 - **Côté montre** :
-  - l'appairage au contact repose sur `pairStart` dans `createBracelet().onTagFrame`, pour les balises non appairées uniquement ;
-  - la montre scanne en continu, émet sa trame via `NRF.setAdvertising`, et le code boot est relancé à chaque changement d'app.
+  - l'appairage au contact repose sur `pairStart` dans `createBracelet().onTagFrame`, qui émet `pairRequest` pour les balises non appairées uniquement ;
+  - la montre scanne en continu, n'émet plus de trame KeepClose, et le code boot est relancé à chaque changement d'app.
 - **UART du Puck** : le Puck expose l'UART Nordic d'Espruino (REPL), ouvert. Tout appareil connecté peut y exécuter du code. Ce change s'appuie sur ce point, dont il assume le risque (voir Risques).
 - **Pièges Espruino déjà connus** : pas de hoisting global, `clearInterval(undefined)` efface tous les timers, mémoire du Puck d'environ 2 500 blocs.
 
@@ -36,7 +37,7 @@ Voir `proposal.md` pour la motivation. État actuel du code qui conditionne l'ap
 
 ### D2 — Le firmware balise est un fichier de l'app montre, produit par `build.js`
 `build.js` produit, en plus de `puck/dist/kc-tag.js` :
-- `bangle/keepclose/kctagfw.js` : le même code, **allégé** par un retrait prudent des commentaires de ligne et de bloc, des lignes vides et de l'indentation. Le contenu des chaînes est préservé par un petit lexeur (chaînes, regex simples). Cible : moins de 12 Ko, à confirmer par mesure.
+- `bangle/keepclose/kctagfw.js` : le même code, **allégé** par un retrait prudent des commentaires de ligne et de bloc, des lignes vides et de l'indentation. Le contenu des chaînes est préservé par un petit lexeur (chaînes, regex simples). Cible : moins de 8 Ko, à confirmer par mesure.
 - `bangle/keepclose/kctagfw.json` : `{ version, size, crc }`, où `crc` est le CRC32 standard, identique à `E.CRC32` d'Espruino.
 
 Les deux fichiers sont ajoutés aux entrées `storage` de `metadata.json`.
@@ -45,13 +46,13 @@ Une **garde de build** empêche d'oublier d'incrémenter la version : si le CRC 
 
 *Alternatives écartées* :
 - un minifieur externe (uglify, terser) : dépendance npm, et risque sur les particularités Espruino ;
-- transférer le fichier non allégé : environ 21 Ko, soit un transfert deux fois plus long et plus de place en flash.
+- transférer le fichier non allégé : environ 12,5 Ko, soit un transfert plus long et plus de place en flash.
 
 ### D3 — Décision de mise à jour dans `kccommon`
 `createBracelet(ownCrc, saved, emit, opts)` reçoit `opts.fwVersion`, la version embarquée.
 
 Dans `onTagFrame`, un **minuteur de contact** (`contactStart`) suit désormais **toutes** les balises, appairées ou non :
-- si le RSSI reste au-dessus du seuil pendant `PAIRING_MS`, une balise non appairée s'appaire, comme aujourd'hui ;
+- si le RSSI reste au-dessus du seuil pendant `PAIRING_MS`, une balise non appairée fait l'objet d'une demande d'appairage (`pairRequest`), comme aujourd'hui ; la mise à jour n'est envisagée qu'une fois l'appairage confirmé par la balise ;
 - ensuite, si `b.fwVersion < opts.fwVersion`, qu'aucune mise à jour n'est en cours et que ce contact n'en a pas déjà déclenché une, le module émet `emit("updateNeeded", addr)`.
 
 Il faut rompre le contact (RSSI sous le seuil) pour réarmer le déclenchement. Ainsi, un échec ne relance pas une boucle de tentatives tant que la balise reste posée.
@@ -92,9 +93,9 @@ En cas d'échec (CRC, taille, chien de garde) : effacement de `kctag.new`, LED r
 `kctag.json` n'est jamais écrit par le prélude.
 
 ### D6 — Module de transfert chargé à la demande sur la montre
-`keepclose.upd.js` est un fichier Storage évalué seulement quand `updateNeeded` survient. Cela épargne la RAM du code boot. Ce module :
+`keepclose.upd.js` est un fichier Storage évalué seulement quand `updateNeeded` survient. Cela épargne la RAM du code boot. La connexion est demandée au module de liaison `keepclose.link.js`, qui reçoit une troisième sorte d'opération (« mise à jour ») : elle passe après un appairage en attente, interrompt une sonnerie en cours, et aucune autre connexion n'est ouverte pendant le transfert. Ce module :
 - appelle `core.startUpdate`, puis vibre selon le motif de début ;
-- ouvre la connexion, envoie le prélude, puis les blocs, en exposant `KC.update = { addr, pct }` pour l'app ;
+- obtient la connexion du module de liaison, envoie le prélude, puis les blocs, en exposant `KC.update = { addr, pct }` pour l'app ;
 - appelle `core.endUpdate`, vibre selon le motif de succès ou d'échec et ferme la connexion dans tous les cas.
 
 L'app affiche « MAJ xx % » sur la ligne de la balise concernée. Le scan continu de la montre n'est **pas** arrêté, sous réserve du spike S1.
@@ -114,7 +115,7 @@ L'app affiche « MAJ xx % » sur la ligne de la balise concernée. Le scan conti
 
 ## Risks / Trade-offs
 
-- **[Risque] La Bangle.js 2 ne peut pas se connecter en central pendant qu'elle scanne, ou pendant qu'elle est connectée à un téléphone.** → **Spike S1** en premier. Repli si le scan doit être suspendu : la surveillance des autres balises s'interrompt pendant le transfert (moins de 60 s). Cela contredirait l'exigence « Surveillance maintenue », qu'il faudrait alors amender dans ce change, avec l'accord de l'utilisateur.
+- **[Risque] La Bangle.js 2 ne peut pas se connecter en central pendant qu'elle scanne, ou pendant qu'elle est connectée à un téléphone.** → **Spike S1**, déjà prévu par `tag-commands-by-connection` (sa tâche 1.1) : reprendre son résultat. Repli si le scan doit être suspendu : la surveillance des autres balises s'interrompt pendant le transfert (moins de 60 s). Cela contredirait l'exigence « Surveillance maintenue », qu'il faudrait alors amender dans ce change, avec l'accord de l'utilisateur.
 - **[Risque] Le Puck manque de place en flash pour `.bootcde` et `kctag.new` à la fois.** → **Spike S2** (`Storage.getFree()`) ; l'allègement (D2) réduit la taille. Repli : `Storage.compact()` avant le transfert, puis, en dernier recours, effacement de `.bootcde` juste avant la bascule (fenêtre de risque courte, documentée).
 - **[Risque] Une balise installée par `save()` en RAM plutôt qu'en « Flash » redémarre sur son ancien état sauvegardé au lieu du nouveau `.bootcde`.** → Le spike S2 vérifie l'ordre de démarrage. Le prélude efface l'état sauvegardé si nécessaire. Le README impose déjà le mode Flash.
 - **[Risque] Débit BLE trop faible.** → **Spike S3** : mesurer le temps de transfert d'environ 12 Ko. L'objectif est de moins de 60 s ; la limite de 120 s laisse de la marge.

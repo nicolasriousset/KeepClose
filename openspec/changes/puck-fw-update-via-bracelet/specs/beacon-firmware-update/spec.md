@@ -58,7 +58,7 @@ Si la balise ne reçoit plus de données pendant 15 s au cours d'un transfert (c
 - **THEN** au plus 15 s plus tard, la balise signale l'échec puis reprend son fonctionnement normal avec son ancien firmware
 
 ### Requirement: Signaux de la balise pendant la mise à jour
-Pendant le transfert, la balise SHALL faire clignoter sa LED bleue rapidement (au moins 2 fois par seconde) à la place des flashs d'état. En fin de mise à jour, elle SHALL allumer la LED verte pendant 3 s en cas de succès, ou la LED rouge pendant 3 s en cas d'échec. Ces signaux SHALL fonctionner même si le firmware en service sur la balise ne connaît pas la mise à jour.
+Pendant le transfert, la balise SHALL faire clignoter sa LED bleue rapidement (au moins 2 fois par seconde), sans appui sur son bouton. En fin de mise à jour, elle SHALL allumer la LED verte pendant 3 s en cas de succès, ou la LED rouge pendant 3 s en cas d'échec. Ces signaux SHALL fonctionner même si le firmware en service sur la balise ne connaît pas la mise à jour.
 
 #### Scenario: Accompagnant observant la balise
 - **WHEN** une mise à jour est en cours puis réussit

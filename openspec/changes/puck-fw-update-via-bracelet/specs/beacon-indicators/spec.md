@@ -1,23 +1,29 @@
 # Spec Delta
 
+<!-- Ce delta s'applique aux exigences telles que les laisse le change `tag-commands-by-connection`,
+     qui doit être archivé avant celui-ci. -->
+
 ## MODIFIED Requirements
 
-### Requirement: LEDs d'état en flash
-En fonctionnement normal, la balise SHALL signaler son état par un flash bref (≤ 50 ms) toutes les 3 s environ, et jamais par une LED allumée en continu :
+### Requirement: LEDs d'état à la demande
+Hors mise à jour de son firmware, la balise SHALL n'allumer aucune LED tant qu'on ne le lui demande pas. Sur un appui du bouton hors sonnerie, elle SHALL émettre un flash bref (≤ 50 ms) de la couleur de son état :
 - bleu : non appairée ;
-- vert : appairée, bracelet reçu depuis moins de 6 s et balise non désignée en alerte ;
-- rouge : appairée, et soit désignée en alerte par son bracelet, soit sans trame du bracelet depuis 6 s ou plus.
+- vert : appairée.
 
-Seule une mise à jour du firmware SHALL suspendre ces flashs, au profit des signaux de mise à jour.
+Pendant une mise à jour du firmware, les signaux de mise à jour SHALL remplacer ce comportement.
+
+#### Scenario: Balise au repos
+- **WHEN** personne n'appuie sur le bouton et qu'aucun appairage ni aucune mise à jour n'a lieu
+- **THEN** aucune LED de la balise ne s'allume
 
 #### Scenario: Balise neuve
-- **WHEN** une balise non appairée est alimentée
-- **THEN** elle émet un flash bleu toutes les 3 s environ
+- **WHEN** l'utilisateur appuie sur le bouton d'une balise non appairée
+- **THEN** elle émet un flash bleu
 
-#### Scenario: Canne hors du périmètre
-- **WHEN** le bracelet propriétaire désigne la balise comme balise en alerte
-- **THEN** la balise émet des flashs rouges
+#### Scenario: Balise appairée
+- **WHEN** l'utilisateur appuie sur le bouton d'une balise appairée et silencieuse
+- **THEN** elle émet un flash vert, que le bracelet soit à portée ou non
 
 #### Scenario: Pendant une mise à jour
 - **WHEN** la balise reçoit une mise à jour de son firmware
-- **THEN** les flashs d'état sont suspendus et remplacés par le clignotement bleu rapide, puis par le vert ou le rouge prolongé de fin de mise à jour
+- **THEN** elle affiche le clignotement bleu rapide, puis le vert ou le rouge prolongé de fin de mise à jour, sans appui sur le bouton

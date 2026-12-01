@@ -8,6 +8,7 @@
  *   2. firmware/bangle/keepclose/app.png       ← icône App Loader (48×48)
  *      firmware/bangle/keepclose/app-icon.js   ← même icône, format image Espruino
  *   3. firmware/puck/dist/kc-tag.js            ← firmware balise, kccommon inliné
+ *      (sans les sections « @bracelet-only » de kccommon.js)
  *
  * Les sorties sont commitées : le build est déterministe (relancer = aucun diff).
  */
@@ -91,6 +92,9 @@ if (!fs.existsSync(PUCK_SRC)) {
   const src = fs.readFileSync(PUCK_SRC, "utf8").replace(/\r\n/g, "\n");
   const marker = 'require("kccommon")';
   if (!src.includes(marker)) throw new Error(PUCK_SRC + " : " + marker + " introuvable");
-  const inlined = "(function () {\nvar exports = {};\n" + common + "return exports;\n})()";
+  // La balise n'embarque pas la logique du bracelet (mémoire du Puck.js, taille du firmware)
+  const tagCommon = common.replace(/\/\/ @bracelet-only-begin[\s\S]*?\/\/ @bracelet-only-end\n/g, "");
+  if (tagCommon === common || /@bracelet-only/.test(tagCommon)) throw new Error("marqueurs @bracelet-only introuvables ou mal appariés dans kccommon.js");
+  const inlined = "(function () {\nvar exports = {};\n" + tagCommon + "return exports;\n})()";
   write(PUCK_DIST, HEADER + src.replace(marker, () => inlined));
 }

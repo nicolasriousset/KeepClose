@@ -2,7 +2,8 @@
 /*
  * Exécute l'app Bangle.js 2 dans le VRAI interpréteur Espruino (émulateur emscripten du Web IDE),
  * sous Node. Vérifie la compatibilité Espruino du code (syntaxe, API) et rejoue un scénario N.I.C.O.
- * Le BLE n'existe pas dans l'émulateur : NRF.setScan / setAdvertising et Bangle.buzz sont interceptés.
+ * Le BLE n'existe pas dans l'émulateur : NRF.setScan / setAdvertising et Bangle.buzz sont interceptés,
+ * et NRF.connect aboutit à une fausse balise animée par la vraie machine d'état (KCC.createTag).
  *
  * Prérequis : le dossier emu/ du dépôt EspruinoWebIDE, par exemple
  *   git clone --depth 1 --filter=blob:none --sparse https://github.com/espruino/EspruinoWebIDE.git
@@ -30,39 +31,53 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
 
     // ── Interception du matériel absent de l'émulateur ──────────────────────
     await noErrors("interception BLE / vibreur / bouton",
-      'global.T={buzz:[],adv:null,scan:null};' +
+      'global.T={buzz:[],adv:0,scan:null,connects:0,writes:[],reach:true,rssi:-90};' +
       'NRF.setScan=function(cb){T.scan=cb;};' +
-      'NRF.setAdvertising=function(d,o){T.adv=o;};' +
+      'NRF.setAdvertising=function(){T.adv++;};' +
       'NRF.getAddress=function(){return "11:22:33:44:55:66 random";};' +
       'Bangle.buzz=function(ms){T.buzz.push(ms);return new Promise(function(r){setTimeout(r,ms||200);});};');
 
-    // ── Module partagé, code boot ───────────────────────────────────────────
+    // ── Module partagé, fausse balise, code boot ────────────────────────────
     await noErrors("require('kccommon') dans Espruino", 'var KCC=require("kccommon");print(KCC.crc16("31:32:33:34:35:36:37:38:39"))');
     check("CRC de référence dans Espruino = 0x29B1", (await evalJSON('KCC.crc16("31:32:33:34:35:36:37:38:39")')) === 0x29B1);
+    await noErrors("fausse balise connectable",
+      'T.tag=KCC.createTag(0);' +
+      'T.drop=function(){if(!T.gatt||!T.gatt.connected)return;T.gatt.connected=false;T.tag.onDisconnect();if(T.onDisc)T.onDisc();};' +
+      'NRF.connect=function(addr){' +
+        'if(!T.reach)return new Promise(function(res,rej){setTimeout(function(){rej("timeout");},20000);});' +
+        'T.connects++;' +
+        'var g={connected:true,device:{on:function(e,f){T.onDisc=f;}},disconnect:function(){T.drop();},' +
+          'getPrimaryService:function(){return Promise.resolve({getCharacteristic:function(u){return Promise.resolve(u==KCC.C.CMD_UUID?' +
+            '{writeValue:function(b){if(!g.connected)return Promise.reject("deconnecte");T.writes.push(b[0]);T.last=T.tag.onCommand(b,T.rssi,Date.now());return Promise.resolve();}}:' +
+            '{readValue:function(){return Promise.resolve({getUint8:function(){return T.last=="ok"?0:1;}});}});}});}};' +
+        'T.gatt=g;return Promise.resolve(g);};');
     await noErrors("keepclose.boot.js s'exécute", 'eval(require("Storage").read("keepclose.boot.js"))', 600);
     check("objet global KC créé, état 'none'", (await evalJSON("KC.status()")) === "none");
     check("scan démarré", await evalJSON("typeof T.scan") === "function");
 
-    // ── Scénario : appairage par contact ────────────────────────────────────
+    // ── Scénario : appairage par contact, confirmé par la balise ────────────
     const TAG = "aa:bb:cc:dd:ee:01 random";
-    const frame = (rssi) => 'T.scan({id:"' + TAG + '",rssi:' + rssi + ',manufacturer:0xFFFF,manufacturerData:KCC.encodeTag(0)})';
-    await noErrors("trames au contact", "var iv=setInterval(function(){" + frame(-30) + "},100)", 3800);
+    const OWN = K.crc16("11:22:33:44:55:66 random");
+    const frame = (rssi) => 'T.scan({id:"' + TAG + '",rssi:' + rssi + ',manufacturer:0xFFFF,manufacturerData:KCC.encodeTag(T.tag.state.owner)})';
+    const tagState = () => evalJSON("[T.tag.isRinging(Date.now()),!!(T.gatt&&T.gatt.connected)]").then((a) => a.join());
+    await send("T.rssi=" + (K.C.TAG_PAIRING_RSSI + 5));
+    await noErrors("trames au contact", "var iv=setInterval(function(){" + frame(-30) + "},100)", 4200);
     await send("clearInterval(iv)");
-    check("balise appairée après 3 s de contact", (await evalJSON('KC.core.isPaired("' + TAG + '")')) === true);
+    check("module de liaison chargé, la balise a adopté le bracelet", (await evalJSON("T.tag.state.owner")) === OWN);
+    check("balise appairée après 3 s de contact et accord de la balise", (await evalJSON('KC.core.isPaired("' + TAG + '")')) === true);
     check("état 'pairing' (vert 5 s)", (await evalJSON("KC.status()")) === "pairing");
-    await sleep(1200);
-    check("3 vibrations de confirmation", JSON.stringify(await evalJSON("T.buzz.slice(0,3)")) === "[100,100,100]");
+    await sleep(2000);
+    check("3 vibrations de confirmation", JSON.stringify(await evalJSON("T.buzz.slice(0,3)")) === "[100,100,100]", await evalJSON("T.buzz"));
     check("keepclose.json persisté", (await evalJSON('require("Storage").readJSON("keepclose.json").paired')).length === 1);
+    check("connexion fermée après l'appairage", (await tagState()) === "false,false");
 
-    // ── Alerte : balise à 8 m (périmètre par défaut 5 m)──────────────────────────────────────────────
+    // ── Alerte : balise à 8 m (périmètre par défaut 5 m) ────────────────────
     const at = (d) => Math.round(K.C.P1M - 10 * K.C.PATH_LOSS_N * Math.log10(d));
-    await send("T.buzz=[];var iv=setInterval(function(){" + frame(at(8)) + "},100)");
-    await sleep(4000);
+    await send("T.rssi=-90;T.buzz=[];var iv=setInterval(function(){" + frame(at(8)) + "},100)");
+    await sleep(6000);   // le RSSI lissé part du « contact » : ~3 s pour sortir du périmètre
     check("état 'out' à 8 m", (await evalJSON("KC.status()")) === "out");
     check("vibrations d'alerte 200 ms", (await evalJSON("T.buzz.filter(function(m){return m==200}).length")) >= 2);
-    check("trame bracelet : balise en alerte publiée",
-      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify([0x4B, 0x43, 1].concat(await evalJSON('(function(c){return [c&255,c>>8,0,0]})(KCC.crc16("' + TAG + '"))'))));
-    check("advertising whenConnected", (await evalJSON("T.adv.whenConnected")) === true);
+    check("aucune connexion pour une simple alerte", (await evalJSON("T.connects")) === 1);
 
     // ── Bouton physique (D7) ────────────────────────────────────────────────
     check("les vibrations seules ne déclenchent aucune action", (await evalJSON('KC.core.nextAction(Date.now())')) === "snoozed");
@@ -73,20 +88,39 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     check("silence après snooze", (await evalJSON("T.buzz.length")) === 0);
     await send("T.buzz=[]");
     await emu.press();
-    check("bouton hors alerte : aucune action", (await evalJSON("[T.buzz.length, T.adv.manufacturerData[5]]")).join() === "0,0");
-    await noErrors("sonnerie (action depuis l'app)", "KC.action()", 300);
+    check("bouton hors alerte : aucune action", (await evalJSON("[T.buzz.length, T.connects]")).join() === "0,1");
+
+    // ── Sonnerie par connexion ──────────────────────────────────────────────
+    await noErrors("sonnerie (action depuis l'app)", "KC.action()", 900);
+    check("la balise sonne, connexion gardée ouverte", (await tagState()) === "true,true");
+    check("sonnerie établie visible pour l'app", (await evalJSON("KC.list()[0].ringing")) === true);
     await emu.press();
-    check("bouton pendant la sonnerie : arrêt", (await evalJSON("T.adv.manufacturerData[5]")) === 0);
-    await send("clearInterval(iv)");
+    await sleep(500);
+    check("bouton pendant la sonnerie : arrêt et déconnexion", (await tagState()) === "false,false");
+    check("commande d'arrêt envoyée", (await evalJSON("T.writes.indexOf(0)>=0")) === true);
+    await send("T.reach=false;T.buzz=[]");
+    await noErrors("sonnerie vers une balise injoignable", "KC.action()", 300);
+    check("connexion en cours signalée à l'app", (await evalJSON("KC.list()[0].ringPending")) === true);
+    await sleep(8500);
+    check("échec au bout de 8 s : vibration longue, sonnerie abandonnée",
+      (await evalJSON("[T.buzz.indexOf(800)>=0, KC.core.nextAction(Date.now())]")).join() === "true,ring");
+    await sleep(12500);   // la tentative de connexion se solde, la liaison se libère
+    await send("T.reach=true");
+    await noErrors("sonnerie puis perte de connexion", "KC.action()", 900);
+    await noErrors("perte de connexion", "T.drop()", 600);
+    check("connexion perdue : balise silencieuse, sonnerie terminée",
+      (await tagState()) + "," + (await evalJSON("KC.core.nextAction(Date.now())")) === "false,false,ring");
+    check("le bracelet n'émet aucune trame KeepClose", (await evalJSON("T.adv")) === 0);
 
     // ── Widget, app, réglages ───────────────────────────────────────────────
     await noErrors("widget chargé et dessiné", "Bangle.loadWidgets();Bangle.drawWidgets();WIDGETS.keepclose.draw()", 400);
     await noErrors("app plein écran", 'eval(require("Storage").read("keepclose.app.js"))', 1200);
     screenshot("1-app-alerte-snoozee");
-    await noErrors("app : bouton d'action tactile", 'Bangle.emit("touch",1,{x:88,y:160,type:0})', 400);
-    await noErrors("app : bouton d'action → sonnerie", "0", 300);
+    await noErrors("app : bouton d'action tactile → sonnerie", 'Bangle.emit("touch",1,{x:88,y:160,type:0})', 1300);
+    check("app : la balise sonne", (await tagState()) === "true,true");
+    await sleep(1100);   // laisse l'app se redessiner
+    screenshot("2-app-sonnerie");
     check("app ouverte : le code boot ne double pas l'action", (await evalJSON("KC.appOpen")) === true);
-    screenshot("2-app-apres-action");
     await noErrors("app : vue débogage", 'Bangle.emit("swipe",1,0)', 400);
     screenshot("3-app-debug");
     await noErrors("réglages ouverts depuis l'app (haut de l'écran)", 'Bangle.emit("touch",1,{x:88,y:30,type:0})', 1500);
@@ -95,8 +129,11 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     await noErrors("réglages : périmètre 2 m", "KC.setPerimeter(2)", 300);
     check("périmètre persisté", (await evalJSON("KC.core.toJSON().perimeter")) === 2);
     check("mode Ti Poucet persisté", (await evalJSON("KC.core.toJSON().mode")) === "trail");
-    await noErrors("réglages : désactivation", "KC.setEnabled(false)", 300);
-    check("état 'off', plus de trame KC", (await evalJSON("[KC.status(), T.adv.manufacturerData===undefined]")).join() === "off,true");
+    await noErrors("Ti Poucet : la balise visée sonne", "0", 2500);
+    check("Ti Poucet : connexion ouverte vers la balise visée", (await tagState()) === "true,true");
+    await send("clearInterval(iv)");   // la désactivation arrête le scan : plus de trames à injecter
+    await noErrors("réglages : désactivation", "KC.setEnabled(false)", 600);
+    check("état 'off', connexion fermée, balise silencieuse", (await evalJSON("KC.status()")) + "," + (await tagState()) === "off,false,false");
 
     const mem = await evalJSON("process.memory()");
     console.log("Mémoire : " + mem.usage + "/" + mem.total + " blocs utilisés");

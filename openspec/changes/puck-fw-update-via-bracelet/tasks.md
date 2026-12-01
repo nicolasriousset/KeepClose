@@ -2,7 +2,7 @@
 
 ## 1. Spikes matériel (avant le développement du transfert)
 
-- [ ] 1.1 (S1) Sur la Bangle.js 2, avec le scan KeepClose actif puis avec Gadgetbridge connecté, ouvrir `NRF.connect()` vers un Puck et écrire sur l'UART Nordic ; vérifier que le scan continue de recevoir les trames des autres balises pendant la connexion, puis consigner le résultat dans `design.md` (D6 / Risques). Si le scan doit être suspendu, s'arrêter et faire amender l'exigence « Surveillance maintenue »
+- [ ] 1.1 (S1) Reprendre le résultat de la tâche 1.1 de `tag-commands-by-connection` (connexion centrale de la Bangle.js 2 pendant le scan, et avec un téléphone connecté), puis vérifier en plus l'écriture sur l'UART Nordic d'un Puck et la réception de ses réponses ; consigner le résultat dans `design.md` (D6 / Risques). Si le scan doit être suspendu, s'arrêter et faire amender l'exigence « Surveillance maintenue »
 - [ ] 1.2 (S2) Sur un Puck installé en mode Flash : relever `require("Storage").getFree()` avec `.bootcde` en place ; écrire un `kctag.new` de 12 Ko par `Storage.write(…, offset, size)`, le copier dans `.bootcde`, puis `E.reboot()` ; vérifier que le nouveau code démarre et que `kctag.json` est intact. Refaire l'essai sur un Puck installé par `save()` et consigner l'ordre de démarrage observé
 - [ ] 1.3 (S3) Mesurer le temps d'envoi de 12 Ko en blocs base64 de 384 octets avec accusé, de la Bangle vers le Puck ; consigner le débit (objectif : transfert de moins de 60 s)
 
@@ -15,18 +15,18 @@
 ## 3. Firmware balise et build
 
 - [ ] 3.1 Ajouter `var FW_VERSION = 1;` à `kc-tag.js` et le publier dans la trame ; vérifier avec `emulate-puck.js` que la trame fait 6 octets et se termine par `0x01`
-- [ ] 3.2 Étendre `build.js` : allègement prudent (lexeur qui préserve chaînes et regex) en `bangle/keepclose/kctagfw.js`, et manifeste `kctagfw.json` `{version, size, crc}` avec un CRC32 compatible `E.CRC32` ; vérifier la taille obtenue (objectif < 12 Ko) et que deux builds successifs ne produisent aucun diff
+- [ ] 3.2 Étendre `build.js` : allègement prudent (lexeur qui préserve chaînes et regex) en `bangle/keepclose/kctagfw.js`, et manifeste `kctagfw.json` `{version, size, crc}` avec un CRC32 compatible `E.CRC32` ; vérifier la taille obtenue (objectif < 8 Ko) et que deux builds successifs ne produisent aucun diff
 - [ ] 3.3 Ajouter la garde de version à `build.js` (CRC modifié avec la même `FW_VERSION` → échec avec « incrémenter FW_VERSION ») ; vérifier qu'elle échoue en modifiant un commentaire de code exécutable puis passe après incrément
 - [ ] 3.4 Faire passer à `emulate-puck.js` l'ensemble de ses scénarios existants sur le firmware **allégé** `kctagfw.js`, en plus de `dist/kc-tag.js`
 
 ## 4. Prélude de mise à jour (côté balise, envoyé par la montre)
 
-- [ ] 4.1 Écrire le prélude (texte généré par le module de transfert à partir d'un gabarit) : arrêt de l'ancien firmware, clignotement bleu à 200 ms, chien de garde de 15 s, `UPD.w` avec `ACK`, `UPD.end` avec contrôle de taille et CRC, bascule `.bootcde`, signaux vert ou rouge de 3 s, `E.reboot()` ; vérifier dans `emulate-puck.js`, sur le firmware de version 0 (commit `e636357`) puis de version 1 : succès (`.bootcde` remplacé, `kctag.json` conservé, LEDs bleu puis vert), CRC faux (`.bootcde` intact, rouge), interruption de 15 s (rouge, `kctag.new` effacé)
+- [ ] 4.1 Écrire le prélude (texte généré par le module de transfert à partir d'un gabarit) : arrêt de l'ancien firmware (timers, bouton, sonnerie en cours), clignotement bleu à 200 ms, chien de garde de 15 s, `UPD.w` avec `ACK`, `UPD.end` avec contrôle de taille et CRC, bascule `.bootcde`, signaux vert ou rouge de 3 s, `E.reboot()` ; vérifier dans `emulate-puck.js`, sur le firmware de version 0 (celui laissé par `tag-commands-by-connection`) puis de version 1 : succès (`.bootcde` remplacé, `kctag.json` conservé, LEDs bleu puis vert), CRC faux (`.bootcde` intact, rouge), interruption de 15 s (rouge, `kctag.new` effacé)
 - [ ] 4.2 Après redémarrage simulé, exécuter le nouveau `.bootcde` dans l'émulateur et vérifier que la balise publie la version 1 et son propriétaire inchangé
 
 ## 5. Module de transfert sur la montre
 
-- [ ] 5.1 Écrire `keepclose.upd.js` : connexion, notifications TX, écriture par tranches de 20 octets, prélude, blocs avec attente d'accusé (10 s), fin, délai total de 120 s, fermeture garantie, `KC.update = {addr, pct}` ; l'ajouter aux entrées `storage` de `metadata.json` avec `kctagfw.js` et `kctagfw.json` ; vérifier avec `emulate-bangle.js` et un faux GATT qui accuse réception les cas succès, accusé manquant et déconnexion
+- [ ] 5.1 Ajouter au module de liaison `keepclose.link.js` l'opération « mise à jour » (après un appairage en attente, avant une sonnerie, aucune autre connexion pendant le transfert), puis écrire `keepclose.upd.js` sur cette connexion : notifications TX, écriture par tranches de 20 octets, prélude, blocs avec attente d'accusé (10 s), fin, délai total de 120 s, fermeture garantie, `KC.update = {addr, pct}` ; l'ajouter aux entrées `storage` de `metadata.json` avec `kctagfw.js` et `kctagfw.json` ; vérifier avec `emulate-bangle.js` et un faux GATT qui accuse réception les cas succès, accusé manquant et déconnexion
 - [ ] 5.2 Brancher `updateNeeded` dans `keepclose.boot.js` : chargement à la demande du module, version embarquée lue dans `kctagfw.json`, motifs haptiques de début (×2 courtes), succès (×3 courtes) et échec (1 longue) ; vérifier dans `emulate-bangle.js` qu'une balise de version 0 tenue au contact déclenche la mise à jour, pas une balise à jour
 - [ ] 5.3 Afficher « MAJ xx % » dans l'app sur la ligne de la balise concernée ; vérifier avec une capture d'écran de l'émulateur
 - [ ] 5.4 Incrémenter `version` de l'app dans `metadata.json`, ajouter une entrée à `ChangeLog`, documenter la mise à jour par contact dans `firmware/bangle/README.md` et `firmware/puck/README.md` (Web IDE réservé à la première installation et au dépannage, et procédure pour publier une nouvelle version : incrémenter `FW_VERSION`, lancer le build, mettre à jour l'app) ; vérifier que les liens et commandes cités existent

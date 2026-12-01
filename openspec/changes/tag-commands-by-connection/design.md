@@ -80,6 +80,10 @@ Le désappairage automatique ne change pas : il repose sur le champ « propriét
 
 `onBraceletFrame`, `alert`, `lastSeen` et `TAG_STALE_MS` disparaissent. `encodeBracelet` et le type `0x01` sont supprimés de `kccommon`.
 
+Deux compléments apportés pendant l'implémentation :
+- **Firmware balise sans la logique du bracelet.** `kccommon.js` délimite par des marqueurs `@bracelet-only` les sections inutiles à la balise (décodage des trames, commandes, registre, machine d'état du bracelet), et `build.js` les retire du fichier généré pour le Puck. Sans cela, la réécriture faisait grossir la mémoire occupée sur le Puck. Mesure dans l'interpréteur Espruino : 416 blocs contre 424 avant ce change, et un fichier de 12,5 Ko contre 21 Ko.
+- **Mesure dès la demande d'appairage.** Le bracelet lisse le RSSI d'une balise dès l'émission de `pairRequest`. Sinon, la balise tout juste confirmée n'a encore aucune mesure, donc elle est « hors de portée », et la montre émet une vibration d'alerte parasite juste après les vibrations d'appairage (défaut observé dans l'émulateur).
+
 ### D6 — Module de liaison sur la montre
 `keepclose.link.js` est un fichier Storage chargé à la première demande, puis conservé jusqu'au prochain changement d'app. Il gère **une** connexion à la fois, avec une file à deux niveaux : l'appairage passe avant la sonnerie.
 
@@ -92,7 +96,7 @@ Délais :
 - 8 s pour connecter et découvrir le service ;
 - reconnexion automatique en Ti Poucet tant que la cible ne change pas.
 
-Côté `kccommon`, `tick()` renvoie `ringTarget`, une adresse ou `null`, à la place de `ringCrc` et `alertCrc`. Le code boot compare cette cible à l'état de la liaison et appelle `link.ring` ou `link.stop`. Les nouveaux événements sont :
+Côté `kccommon`, `tick()` renvoie `ringTarget`, une adresse ou `null`, à la place de `ringCrc` et `alertCrc`. `list()` indique pour chaque balise `ringing` (sonnerie établie) et `ringPending` (connexion en cours), que l'app affiche « SON » et « ... ». Le code boot compare cette cible à l'état de la liaison et appelle `link.ring` ou `link.stop`. Les nouveaux événements sont :
 - `ringFailed` : vibration longue ; en N.I.C.O., la sonnerie est abandonnée ;
 - `ringStarted` : marque le début des 10 s.
 
@@ -115,6 +119,7 @@ Au repos, la balise n'a plus aucun timer actif.
 ## Risks / Trade-offs
 
 - **[Risque majeur] La Bangle.js 2 ne peut pas scanner pendant qu'elle est connectée en central, ou ne peut pas se connecter pendant qu'elle est connectée à un téléphone.** → **Spike S1**, en premier ; il est partagé avec `puck-fw-update-via-bracelet`. Sans scan pendant une connexion, la surveillance N.I.C.O. s'interromprait pendant chaque sonnerie (10 s), et le Ti Poucet devrait reposer sur le RSSI de la connexion. Dans ce cas, s'arrêter et faire arbitrer par l'utilisateur.
+- **[Risque] Une tentative `NRF.connect` vers une balise injoignable ne se solde jamais.** Le module de liaison signale l'échec au bout de 8 s, mais n'ouvre aucune autre connexion tant que la promesse de la tentative précédente n'est ni tenue ni rejetée. → À observer pendant le spike S1 : mesurer au bout de combien de temps Espruino rejette la tentative. Si ce délai est long ou infini, chercher comment annuler une tentative en cours.
 - **[Risque] `whenConnected` n'est pas disponible ou pas fiable sur le Puck.** → **Spike S2** ; repli décrit en D3.
 - **[Risque] `NRF.setRSSIHandler` ne donne pas un RSSI exploitable côté balise.** → **Spike S3** ; repli : accepter l'appairage sans contrôle côté balise. Le contrôle des 3 s de contact côté bracelet reste, mais un bracelet tiers pourrait s'approprier une balise à distance. Ce risque existe déjà de fait par l'UART ouvert.
 - **[Risque] Le temps de connexion et de découverte du service dépasse 5 s.** → Mesuré pendant le spike S1. Leviers : intervalle d'émission de la balise à 375 ms, découverte limitée au service KeepClose. Sinon, amender l'objectif de 5 s.

@@ -13,7 +13,10 @@ context: |
   app Bangle firmware/bangle/keepclose/ (boot/wid/app/settings), balise firmware/puck/kc-tag.js,
   fichiers générés par firmware/tools/build.js (commités, build déterministe).
   Modes : N.I.C.O. (alerte de sortie de périmètre) et Ti Poucet (guidage de balise en balise), choisis dans les réglages.
-  Protocole : advertising uniquement, manufacturer data 0xFFFF + "KC" + type, identifiants CRC16 des adresses.
+  Protocole : seule la balise émet (manufacturer data 0xFFFF + "KC" + 0x02 + CRC16 du propriétaire) et elle ne
+  scanne jamais ; le bracelet scanne, et se connecte à la balise (service de commande, module keepclose.link.js,
+  une connexion à la fois) pour l'appairer ou la faire sonner. La sonnerie dure le temps de la connexion.
+  build.js retire du firmware balise les sections « @bracelet-only » de kccommon.js.
   Contraintes : autonomie (CR2032 côté balise), retours haptiques/sonores simples (utilisateurs malvoyants),
   code compatible Espruino (pas de Map/Set, for...of, classes ; aucun appel bloquant ; pas de hoisting
   global : déclarer avant usage ; clearInterval/clearTimeout(undefined) efface TOUS les timers).
