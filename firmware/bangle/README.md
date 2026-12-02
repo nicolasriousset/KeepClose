@@ -38,7 +38,7 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
 - **App KeepClose** (lanceur) :
   - balises triées par distance, batterie de la montre ;
   - grand bouton d'action en bas (le bouton physique fait la même chose, pour toutes les actions) ;
-  - glisser vers la gauche ou la droite pour afficher la vue débogage (RSSI brut et lissé, utile pour calibrer) ;
+  - glisser vers la gauche ou la droite pour afficher la vue débogage : RSSI brut et lissé de chaque balise (utile pour calibrer), balises vues mais non appairées avec leur signal, et journal des connexions (étapes, refus de la balise, erreurs) ; le même journal se lit dans la console avec `KC.log` ;
   - toucher le haut de l'écran pour ouvrir les réglages.
 - **Réglages** (app, ou *Réglages → Apps → KeepClose*) : Actif, Mode (N.I.C.O. / Ti Poucet), Périmètre (0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut), Nouveau trajet, Oublier balises.
 

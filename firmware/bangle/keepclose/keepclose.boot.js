@@ -15,6 +15,7 @@
 
   var KC = global.KC = {};
   var saveTimer, alertTimer, lastFrameAt = 0, lastStatus, link, ringTarget = null;
+  var quiet = false;   // plus aucune trame reçue depuis WATCHDOG_MS (tracé une seule fois par épisode)
 
   // ── Persistance (écriture différée et seulement sur changement) ────────────
   function persist(data) {
@@ -35,6 +36,17 @@
   }
   KC.buzzSeq = buzzSeq;
 
+  // ── Journal de diagnostic : vue débogage de l'app, ou KC.log dans la console ─
+  KC.log = [];
+  KC.frames = 0;   // trames de balises reçues depuis le démarrage du code boot
+  KC.frameAge = function () { return lastFrameAt ? Date.now() - lastFrameAt : null; };
+  KC.linkState = function () { return link ? link.state() : "non chargee"; };
+  function trace(msg) {
+    // Secondes et dixièmes, sur 1000 s (Math.floor : `| 0` déborderait un entier 32 bits)
+    KC.log.push((Math.floor(Date.now() / 100) % 10000 / 10).toFixed(1) + " " + msg);
+    if (KC.log.length > 12) KC.log.shift();
+  }
+
   // ── Liaison vers les balises (module chargé à la première demande) ─────────
   var ownCrc = KCC.crc16(NRF.getAddress());
   var core;
@@ -42,6 +54,9 @@
   function getLink() {
     if (!link) link = eval(S.read("keepclose.link.js"))({
       ownCrc: ownCrc,
+      trace: trace,
+      // Différé : jamais dans le même tour que la fin d'un échange GATT
+      rescan: function () { setTimeout(function () { if (core.state.enabled) startScan(); }, 300); },
       onPair: function (addr, ok) { if (ok) core.confirmPair(addr); else core.pairFailed(addr); },
       onRingStarted: function (addr) { core.ringStarted(addr, Date.now()); KC.emit("change"); },
       onRingFailed: function (addr) { core.ringFailed(addr); KC.emit("change"); }
@@ -51,8 +66,9 @@
 
   function onEvent(ev, data) {
     if (ev === "persist") return persist(data);
-    if (ev === "pairRequest") return getLink().pair(data);
-    if (ev === "paired") { KC.pairedUntil = Date.now() + 5000; buzzSeq([100, 150, 100, 150, 100]); }
+    if (ev === "pairRequest") { trace("contact 3 s " + data.substr(12, 5)); return getLink().pair(data); }
+    if (ev === "unpaired") trace("desappairee " + data.substr(12, 5));
+    if (ev === "paired") { trace("appairee " + data.substr(12, 5)); KC.pairedUntil = Date.now() + 5000; buzzSeq([100, 150, 100, 150, 100]); }
     if (ev === "tripEnd") buzzSeq([500, 300, 500]);
     if (ev === "ringFailed") buzzSeq([800]);   // balise injoignable
     KC.emit("change");
@@ -66,10 +82,15 @@
     var f = KCC.decode(d.manufacturer, d.manufacturerData);
     if (!f || f.type !== C.TYPE_TAG) return;
     lastFrameAt = Date.now();
+    KC.frames++;
+    if (quiet) { quiet = false; trace("trames de retour"); }
     core.onTagFrame(d.id, d.rssi, f, lastFrameAt);
   }
 
+  // Arrêt explicite avant chaque (re)démarrage : après une connexion à une balise, la montre ne recevait
+  // plus aucune trame et redemander le scan ne suffisait pas (essais du 2026-12-02, app 0.08)
   function startScan() {
+    NRF.setScan();
     NRF.setScan(onDevice, { filters: [{ manufacturerData: { 0xFFFF: {} } }] });
   }
 
@@ -99,7 +120,11 @@
 
   function watchdog() {
     if (!core.state.enabled) return;
-    if (Date.now() - lastFrameAt > WATCHDOG_MS) startScan();
+    if (link && link.busy()) return;   // ne pas toucher au scan pendant une connexion en cours
+    if (Date.now() - lastFrameAt > WATCHDOG_MS) {
+      if (!quiet) { quiet = true; trace("plus de trame : scan relance toutes les 10 s"); }
+      startScan();
+    }
   }
 
   // ── API publique ───────────────────────────────────────────────────────────
@@ -139,6 +164,11 @@
   KC.newTrip = function () { core.newTrip(); tick(); KC.emit("change"); };
   KC.forget  = function () { core.forget(); if (link) link.close(); tick(); KC.emit("change"); };
   KC.list    = function () { return core.list(Date.now()); };
+  // Toutes les balises KeepClose reçues récemment, appairées ou non (diagnostic)
+  KC.seen    = function () {
+    var b = core.state.beacons;
+    return Object.keys(b).map(function (a) { return { addr: a, rssi: b[a].rssi, paired: core.isPaired(a) }; });
+  };
 
   // ── Démarrage ──────────────────────────────────────────────────────────────
   if (core.state.enabled) startScan();

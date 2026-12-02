@@ -2,7 +2,8 @@
  * KeepClose — app plein écran
  *   Haut     : mode, batterie de la montre, balises triées par distance
  *   Bas      : grand bouton d'action (identique à BTN1)
- *   Glisser ← → : bascule vue normale / vue débogage RSSI (calibration)
+ *   Glisser ← → : bascule vue normale / vue débogage (RSSI des balises, balises vues non appairées,
+ *                 journal des connexions : étapes et erreurs)
  *   Toucher le haut de l'écran : réglages
  */
 Bangle.loadWidgets();
@@ -32,6 +33,29 @@ var LABELS = { disabled: "Desactive", paused: "Pause", resumed: "Reprendre", rin
 
 function actionLabel() { return LABELS[KC.core.nextAction(Date.now())]; }
 
+// Vue débogage : balises vues mais non appairées (fin d'adresse + RSSI brut, seuil de contact rappelé),
+// puis les dernières lignes du journal des connexions, repliées à la largeur de l'écran
+function drawDiag(y) {
+  var lines = [], cols = Math.floor((R.w - 8) / 6), age = KC.frameAge();
+  KC.seen().forEach(function (b) {
+    if (!b.paired) lines.push(b.addr.substr(12, 5) + " " + b.rssi + "dBm vue (contact>=" + require("kccommon").C.PAIRING_RSSI + ")");
+  });
+  KC.log.forEach(function (l) {
+    for (var i = 0; i < l.length; i += cols) lines.push(l.substr(i, cols));
+  });
+  g.setColor(g.theme.fg).setFont("6x8").setFontAlign(-1, -1);
+  // Réception : nombre de trames reçues et ancienneté de la dernière (le scan fonctionne-t-il ?)
+  g.drawString("trames " + KC.frames + ", derniere " + (age === null ? "--" : (age / 1000).toFixed(1) + " s"), R.x + 4, y);
+  y += 9;
+  g.drawString("liaison: " + KC.linkState(), R.x + 4, y);
+  y += 10;
+  lines.slice(-Math.floor((ACTION_Y - 2 - y) / 9)).forEach(function (l) {
+    g.drawString(l, R.x + 4, y);
+    y += 9;
+  });
+  return y;
+}
+
 function draw() {
   if (inMenu) return;
   var s = KC.core.state, list = KC.list();
@@ -43,7 +67,7 @@ function draw() {
 
   g.setFontAlign(-1, -1);
   var y = R.y + 26;
-  if (!list.length) g.setFont("Vector", 20).drawString("Aucune balise\nColler 3 s", R.x + 4, y);
+  if (!list.length && !debug) g.setFont("Vector", 20).drawString("Aucune balise\nColler 3 s", R.x + 4, y);
   list.slice(0, 4).forEach(function (b) {
     var line = debug
       ? b.addr.substr(12, 5) + " " + (b.rssi === null ? "--" : b.rssi) + "/" + (b.ema === null ? "--" : Math.round(b.ema))
@@ -51,6 +75,7 @@ function draw() {
     g.setColor(b.out ? "#f00" : "#0a0").setFont("Vector", debug ? 18 : 22).drawString(line, R.x + 4, y);
     y += 24;
   });
+  if (debug) y = drawDiag(y);
 
   g.setColor(g.theme.fg).fillRect(R.x + 4, ACTION_Y, R.x2 - 4, R.y2 - 4);
   var label = actionLabel();

@@ -3,3 +3,8 @@
 0.03: Périmètres de test 10 et 20 m ; balise perdue : dernière distance estimée et ancienneté affichées en rouge
 0.04: Calibration ajustée pour la balise émettant à +4 dBm (P1M −72 dBm)
 0.05: La balise n'écoute plus la radio (autonomie) : appairage et sonnerie par connexion, la montre n'émet plus de trame. Incompatible avec les balises précédentes : les mettre à jour en même temps
+0.06: Vue débogage : balises vues non appairées avec leur signal, et journal des connexions (étapes et erreurs)
+0.07: Connexion aux balises avec un intervalle court (la découverte du service prenait ~10 s) ; journal horodaté au dixième de seconde
+0.08: Le scan est relancé dès qu'une connexion à une balise est établie ou terminée (il s'arrêtait, d'où une fausse alerte après l'appairage) ; vue débogage : compteur de trames reçues
+0.09: Scan relancé seulement une fois les échanges terminés, jamais pendant une connexion en cours ; vue débogage : état de la liaison, perte de trames tracée une seule fois
+0.10: Scan arrêté explicitement avant chaque relance (après une connexion à une balise, la montre ne recevait plus aucune trame)

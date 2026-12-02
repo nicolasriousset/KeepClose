@@ -16,9 +16,10 @@ Les broches sont définies en tête de `kc-tag.js` (`PIEZO_A`, `PIEZO_B`). Elles
 
 1. Ouvrir l'[Espruino Web IDE](https://www.espruino.com/ide/) dans Chrome et se connecter au Puck (icône Bluetooth en haut à gauche).
 2. Dans *Settings → Communications*, régler **Save on Send** sur **Direct to Flash (execute code at boot)**.
-3. Ouvrir `firmware/puck/dist/kc-tag.js`. C'est le fichier **généré**, et non `kc-tag.js` à la racine de `puck/`.
+3. Ouvrir `firmware/puck/dist/kc-tag.js`. C'est le fichier **généré**, et non `kc-tag.js` à la racine de `puck/`. Vérifier les premières lignes dans l'éditeur : le Web IDE peut garder en mémoire l'ancien contenu d'un fichier déjà ouvert. En cas de doute, vider l'éditeur et y coller le contenu du fichier.
 4. Dans le petit menu à côté du bouton *Send to Espruino*, choisir **Flash** (et non *RAM*), puis cliquer sur *Send to Espruino*. La console affiche `KeepClose balise prete, CRC=0x…`. Un envoi en RAM sature la mémoire du Puck (`LOW_MEMORY`, puis `Can't read property 'C' of undefined`).
-5. Déconnecter le Web IDE : la balise commence à émettre des flashs bleus.
+5. Taper `kcStatus()` dans la console : une ligne `KeepClose balise CRC=…` confirme que le nouveau firmware tourne.
+6. Déconnecter le Web IDE. La balise n'allume aucune LED au repos ; un appui sur son bouton donne un flash bleu (non appairée) ou vert (appairée). Tant que le Web IDE reste connecté, la montre ne peut pas se connecter à la balise.
 
 Pour repartir de zéro (Puck réinitialisé) : taper `require("Storage").eraseAll(); reset();` dans la console, puis reprendre à l'étape 3.
 
@@ -44,7 +45,7 @@ La balise ne sait pas si le bracelet est à portée : cet état se lit sur la mo
 
 ## Mise à jour depuis une version précédente
 
-Cette version change le protocole : **la montre et toutes les balises doivent être mises à jour ensemble**. Réinstaller chaque balise par la procédure ci-dessus (étapes 1 à 5), mettre à jour l'app de la montre, puis reposer chaque balise 3 s contre la montre.
+Cette version change le protocole : **la montre et toutes les balises doivent être mises à jour ensemble**. Réinstaller chaque balise par la procédure ci-dessus (étapes 1 à 6), mettre à jour l'app de la montre, puis reposer chaque balise 3 s contre la montre.
 
 ## Pile
 

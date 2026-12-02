@@ -116,6 +116,17 @@ Au repos, la balise n'a plus aucun timer actif.
 - **`emulate-puck.js`** : le firmware généré, avec `NRF.setServices`, `setRSSIHandler` et les événements de connexion interceptés. Le script vérifie l'absence de tout appel à `NRF.setScan` et de tout timer au repos.
 - **`emulate-bangle.js`** et **`simulate-bangle.js`** : le module de liaison face à un faux GATT (succès, échec de connexion, perte en cours de sonnerie), et l'absence de trame KC dans l'advertising.
 
+## Résultats des essais sur matériel (2026-12-02)
+
+Essais faits avec une Bangle.js 2 et un Puck.js, apps 0.05 à 0.10. Ils répondent en partie aux spikes S1 et S3 ; le reste est indiqué comme tel.
+
+- **La connexion et le service de commande fonctionnent** : appairage accepté par la balise (LED verte, 3 vibrations), commande de sonnerie acceptée.
+- **Intervalle de connexion** : avec l'intervalle par défaut de `NRF.connect`, la découverte du service prenait environ 10 s, au-delà du délai de 8 s. Avec `{minInterval: 7.5, maxInterval: 15}`, l'appairage aboutit. Le temps exact entre l'action et la sonnerie reste à chronométrer.
+- **Une connexion arrête le scan de la montre, et le redemander ne suffit pas.** Après une connexion à une balise, la montre ne recevait plus aucune trame ; un nouvel appel à `NRF.setScan(callback)` ne changeait rien, seul un redémarrage rétablissait la réception. Il faut appeler `NRF.setScan()` (arrêt) avant de relancer le scan : c'est ce que fait `startScan()` depuis la 0.10. La relance a lieu une fois les échanges terminés (sonnerie établie, fin d'opération), jamais pendant l'ouverture de la connexion.
+- **La balise mesure le signal de la connexion** (`NRF.setRSSIHandler`) : -54 dBm relevés avec un PC à distance, et l'appairage au contact passe le seuil provisoire de -50 dBm. Les valeurs au contact, à 1 m et à 3 m restent à relever pour fixer `TAG_PAIRING_RSSI`.
+- **Reste à vérifier** : la réception des trames de la balise pendant qu'une sonnerie est en cours (S1 et S2), le comportement avec un téléphone connecté à la montre, et le délai au bout duquel une tentative de connexion vers une balise injoignable est rejetée.
+- **Installation de la balise** : l'éditeur du Web IDE peut conserver l'ancien contenu d'un fichier déjà ouvert. Il faut vérifier l'en-tête du fichier avant l'envoi (documenté dans `firmware/puck/README.md`).
+
 ## Risks / Trade-offs
 
 - **[Risque majeur] La Bangle.js 2 ne peut pas scanner pendant qu'elle est connectée en central, ou ne peut pas se connecter pendant qu'elle est connectée à un téléphone.** → **Spike S1**, en premier ; il est partagé avec `puck-fw-update-via-bracelet`. Sans scan pendant une connexion, la surveillance N.I.C.O. s'interromprait pendant chaque sonnerie (10 s), et le Ti Poucet devrait reposer sur le RSSI de la connexion. Dans ce cas, s'arrêter et faire arbitrer par l'utilisateur.

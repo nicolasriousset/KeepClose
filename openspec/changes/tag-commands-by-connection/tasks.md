@@ -25,6 +25,7 @@
 - [x] 4.2 Dans `keepclose.boot.js`, retirer l'advertising KeepClose et son chien de garde ; brancher `pairRequest`, `ringTarget`, `ringStarted` et `ringFailed` sur le module de liaison ; fermer la connexion à la désactivation ; adapter `simulate-bangle.js` et `emulate-bangle.js`, et vérifier le parcours contact → appairage confirmé → sonnerie → arrêt à 10 s, ainsi que l'absence de trame KC dans l'advertising
 - [x] 4.3 Vérifier dans l'émulateur que l'app affiche « SON » pendant une sonnerie établie et que le libellé du bouton d'action reste cohérent pendant la connexion (capture d'écran)
 - [x] 4.4 Incrémenter `version` dans `metadata.json`, compléter `ChangeLog`, mettre à jour `firmware/README.md` (protocole : trame de la balise et tableau des commandes), `firmware/bangle/README.md`, `firmware/puck/README.md` (LEDs à la demande, réinstallation obligatoire) et le `README.md` racine ; vérifier que les commandes et liens cités existent
+- [x] 4.5 Ajouter un journal de diagnostic des connexions (étapes, refus, erreurs) et la liste des balises vues non appairées avec leur signal, affichés dans la vue débogage de l'app et lisibles par `KC.log` ; vérifier avec `simulate-bangle.js` et `emulate-bangle.js` (ajout décidé pendant les essais sur matériel : un appairage qui échoue ne donnait aucune indication)
 
 ## 5. Réalignement des autres changes et du contexte
 
