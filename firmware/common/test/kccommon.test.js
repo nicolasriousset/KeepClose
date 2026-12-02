@@ -76,11 +76,91 @@ test("pic isolé de +20 dB → RSSI lissé +2 dB", () => {
   assert.ok(Math.abs(b.list(100)[0].ema - -68) < 1e-9);
 });
 
-test("balise non reçue depuis 6 s → hors de portée", () => {
+test("balise éteinte : hors de portée après 10 s sans trame (et non plus 6 s)", () => {
   const b = bracelet([TAG_A]);
-  feed(b, TAG_A, 0.2, 0, 30);
+  feed(b, TAG_A, 0.2, 0, 30);              // dernière trame à t = 2900
   assert.equal(b.status(3000), "ok");
-  assert.equal(b.status(2900 + C.ALIVE_MS), "out");
+  assert.equal(b.status(2900 + C.ALIVE_MS), "ok", "6 s : plus vivante, mais pas encore perdue");
+  assert.equal(b.list(2900 + C.ALIVE_MS)[0].dist, null, "l'affichage la donne déjà comme non reçue");
+  assert.equal(b.status(2900 + C.LOST_MS - 1), "ok");
+  assert.equal(b.status(2900 + C.LOST_MS), "out");
+});
+
+test("trou de réception de 8 s : la balise reste à portée, aucune alerte", () => {
+  const b = bracelet([TAG_A], { perimeter: 5 });
+  let t = feed(b, TAG_A, 3, 0, 40);
+  for (let dt = 500; dt <= 8000; dt += 500) assert.equal(b.tick(t + dt).vibrate, false);
+  t = feed(b, TAG_A, 3, t + 8000, 5);
+  assert.equal(b.tick(t).vibrate, false);
+});
+
+test("trame isolée à la limite de portée : la balise reste hors de portée, l'alerte continue", () => {
+  const b = bracelet([TAG_A], { perimeter: 5 });
+  let t = feed(b, TAG_A, 3, 0, 40);
+  t += C.LOST_MS;                           // perdue
+  assert.equal(b.tick(t).vibrate, true);
+  for (let i = 0; i < 6; i++) {             // une trame forte toutes les 4 s : jamais 3 trames en 5 s
+    b.onTagFrame(TAG_A, rssiAt(1), tagFrame(OWN), t);
+    for (let dt = 0; dt < 4000; dt += 500) assert.equal(b.tick(t + dt).vibrate, true, "alerte ininterrompue");
+    t += 4000;
+  }
+});
+
+test("retour confirmé : 3 trames en 5 s sous le seuil proche", () => {
+  const b = bracelet([TAG_A], { perimeter: 5 });
+  let t = feed(b, TAG_A, 3, 0, 40) + C.LOST_MS;
+  assert.equal(b.status(t), "out");
+  b.onTagFrame(TAG_A, rssiAt(3), tagFrame(OWN), t);
+  b.onTagFrame(TAG_A, rssiAt(3), tagFrame(OWN), t + 2000);
+  assert.equal(b.status(t + 2000), "out", "2 trames : pas encore");
+  b.onTagFrame(TAG_A, rssiAt(3), tagFrame(OWN), t + 4000);
+  assert.equal(b.status(t + 4000), "ok", "3 trames en 4 s : retour");
+});
+
+test("3 trames trop espacées, ou distance encore au-delà du seuil proche : pas de retour", () => {
+  const b = bracelet([TAG_A], { perimeter: 5 });
+  let t = feed(b, TAG_A, 3, 0, 40) + C.LOST_MS;
+  b.status(t);
+  for (let i = 0; i < 3; i++) b.onTagFrame(TAG_A, rssiAt(3), tagFrame(OWN), t + i * 3000);  // 6 s pour 3 trames
+  assert.equal(b.status(t + 6000), "out");
+  const c = bracelet([TAG_A], { perimeter: 5 });
+  let u = feed(c, TAG_A, 8, 0, 80);         // hors périmètre par la distance
+  assert.equal(c.status(u), "out");
+  u = feed(c, TAG_A, 4.8, u, 80);           // reçue en continu, mais au-dessus de 4,5 m
+  assert.equal(c.status(u), "out");
+});
+
+test("démarrage de la surveillance : aucune alerte pendant 10 s, puis alerte si la balise reste absente", () => {
+  const b = bracelet([TAG_A]);
+  assert.deepEqual(b.tick(1000), { ringTarget: null, vibrate: false });   // la surveillance commence à t = 1000
+  assert.equal(b.tick(1000 + C.LOST_MS - 500).vibrate, false);
+  assert.equal(b.tick(1000 + C.LOST_MS).vibrate, true);
+});
+
+test("démarrage de la surveillance : balise présente → jamais d'alerte ; balise loin → alerte par la distance", () => {
+  const b = bracelet([TAG_A], { perimeter: 5 });
+  b.tick(0);
+  let t = feed(b, TAG_A, 2, 500, 60);
+  assert.equal(b.tick(t).vibrate, false);
+  const c = bracelet([TAG_A], { perimeter: 5 });
+  c.tick(0);
+  t = feed(c, TAG_A, 8, 500, 5);
+  assert.equal(c.tick(t).vibrate, true, "sans attendre 10 s");
+});
+
+test("redémarrage avec une balise en sourdine toujours absente : sourdine conservée, aucune alerte", () => {
+  const b = bracelet([TAG_A], { snoozed: [TAG_A] });
+  for (let t = 0; t <= 30000; t += 500) assert.equal(b.tick(t).vibrate, false);
+  assert.equal(b.state.snoozed[TAG_A], true);
+  assert.equal(b.status(30000), "out");
+});
+
+test("trame isolée pendant une sourdine : la balise reste en sourdine", () => {
+  const b = bracelet([TAG_A], { perimeter: 5, snoozed: [TAG_A] });
+  b.tick(0);
+  for (let i = 0; i < 5; i++) { b.onTagFrame(TAG_A, rssiAt(1), tagFrame(OWN), 1000 + i * 4000); b.tick(1000 + i * 4000); }
+  assert.equal(b.state.snoozed[TAG_A], true);
+  assert.equal(b.tick(20000).vibrate, false);
 });
 
 test("hystérésis : oscillation 0,48–0,52 m reste hors de portée, retour à 0,40 m", () => {
@@ -99,8 +179,11 @@ test("hystérésis : oscillation 0,48–0,52 m reste hors de portée, retour à 
 
 test("hystérésis propre à chaque balise", () => {
   const b = bracelet([TAG_A, TAG_B]);
-  let t = feed(b, TAG_A, 0.5, 0, 50);   // A arrive à 0,5 m depuis "hors portée" → reste out
+  let t = feed(b, TAG_A, 0.7, 0, 50);   // A sort du périmètre (0,5 m)…
   feed(b, TAG_B, 0.3, 0, 50);
+  b.tick(t);                            // la montre réévalue l'état à chaque tick
+  t = feed(b, TAG_A, 0.5, t, 80);       // …puis revient à 0,5 m : au-dessus du seuil proche, reste hors de portée
+  feed(b, TAG_B, 0.3, t - 1000, 10);
   const l = b.list(t);
   assert.equal(l.find((x) => x.addr === TAG_A).out, true);
   assert.equal(l.find((x) => x.addr === TAG_B).out, false);
@@ -312,13 +395,14 @@ test("annulation possible pendant la connexion, avant que la balise sonne", () =
 
 test("balise injoignable → sonnerie abandonnée et retour d'échec", () => {
   const b = bracelet([TAG_A]);
-  assert.equal(b.action(0), "snoozed");   // jamais vue → hors de portée → alerte → snooze
-  assert.equal(b.action(0), "ring");      // seule balise connue, même non vivante
+  b.tick(0);
+  assert.equal(b.action(0), "ring");      // jamais vue, pas encore déclarée perdue : seule balise connue
   assert.equal(b.tick(0).ringTarget, TAG_A);
   b.ringFailed(TAG_A);
   assert.equal(count(b, "ringFailed"), 1);
   assert.equal(b.tick(0).ringTarget, null);
   assert.equal(b.nextAction(0), "ring");
+  assert.equal(b.nextAction(C.LOST_MS), "snoozed", "au bout de 10 s sans trame : alerte, donc mise en sourdine");
 });
 
 test("connexion perdue pendant une sonnerie établie → fin silencieuse", () => {

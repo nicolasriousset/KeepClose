@@ -112,6 +112,11 @@ exports.distance = function (rssi) {
 
 // ── Bracelet ─────────────────────────────────────────────────────────────────
 
+// Stabilité de l'état « à portée / hors de portée » (constantes inutiles à la balise)
+C.LOST_MS       = 10000;  // balise à portée : perdue après ce délai sans trame (ALIVE_MS ne sert plus à l'alerte)
+C.RETURN_FRAMES = 3;      // balise hors de portée : retour confirmé par ce nombre de trames…
+C.RETURN_MS     = 5000;   // …reçues en moins de ce délai, avec une distance sous le seuil proche
+
 // Périmètre valide (l'une des valeurs proposées), sinon la valeur par défaut
 function validPerimeter(p) { return C.PERIMETERS.indexOf(p) >= 0 ? p : C.PERIMETER_M; }
 
@@ -156,18 +161,32 @@ exports.createBracelet = function (ownCrc, saved, emit) {
 
   function beacon(addr) {
     var b = s.beacons[addr];
+    // seen  : instants des RETURN_FRAMES dernières trames ; since : début de la surveillance sans trame reçue.
+    // out   : à portée au départ (pas d'alerte au démarrage du code boot), sauf une balise en sourdine,
+    //         qui était hors de portée quand l'utilisateur l'a fait taire.
     if (!b) b = s.beacons[addr] = { addr: addr, crc: crc16(addr), rssi: null, ema: null,
-                                    dist: null, lastSeen: null, pairStart: null, pairPending: false, out: true };
+                                    dist: null, lastSeen: null, pairStart: null, pairPending: false,
+                                    seen: [], since: null, out: !!s.snoozed[addr] };
     return b;
   }
 
   function alive(b, now) { return b.lastSeen !== null && now - b.lastSeen < C.ALIVE_MS; }
   function measured(b, now) { return alive(b, now) && b.ema !== null; }
 
-  // Hystérésis par balise : FAR pour sortir, NEAR pour revenir
+  /*
+   * État « hors de portée » d'une balise, avec hystérésis :
+   *   - à portée → hors de portée : distance au-delà de périmètre × FAR_RATIO, ou LOST_MS sans trame
+   *     (depuis la dernière trame, ou depuis le début de la surveillance si aucune n'a été reçue) ;
+   *   - hors de portée → à portée : RETURN_FRAMES trames en moins de RETURN_MS ET distance sous
+   *     périmètre × NEAR_RATIO. Une trame isolée ne suffit pas.
+   */
   function updateOut(b, now) {
-    if (!measured(b, now)) b.out = true;
-    else b.out = b.out ? b.dist > s.perimeter * C.NEAR_RATIO : b.dist > s.perimeter * C.FAR_RATIO;
+    if (b.since === null) b.since = now;
+    if (b.out) {
+      if (b.seen.length >= C.RETURN_FRAMES && now - b.seen[0] <= C.RETURN_MS &&
+          b.ema !== null && b.dist <= s.perimeter * C.NEAR_RATIO) b.out = false;
+    } else if (now - (b.lastSeen === null ? b.since : b.lastSeen) >= C.LOST_MS ||
+               (b.ema !== null && b.dist > s.perimeter * C.FAR_RATIO)) b.out = true;
     return b.out;
   }
 
@@ -211,6 +230,8 @@ exports.createBracelet = function (ownCrc, saved, emit) {
       var b = beacon(addr);
       b.lastSeen = now;
       b.rssi = rssi;
+      b.seen.push(now);
+      if (b.seen.length > C.RETURN_FRAMES) b.seen.shift();
 
       if (s.paired[addr]) {
         if (frame.owner !== 0 && frame.owner !== ownCrc) {
@@ -252,7 +273,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     // Connexion impossible ou commande refusée : il faudra de nouveau PAIRING_MS de contact
     pairFailed: function (addr) {
       var b = s.beacons[addr];
-      if (b) { b.pairPending = false; b.pairStart = null; b.ema = null; b.dist = null; }
+      if (b) { b.pairPending = false; b.pairStart = null; b.ema = null; b.dist = null; b.seen = []; }
     },
 
     // La sonnerie de cette balise est établie : en N.I.C.O., les RING_MS partent de maintenant
@@ -291,7 +312,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
         var changed = false;
         for (var addr in s.snoozed) {
           var sb = beacon(addr);
-          if (measured(sb, now) && sb.dist <= s.perimeter * C.NEAR_RATIO) { delete s.snoozed[addr]; changed = true; }
+          if (!updateOut(sb, now)) { delete s.snoozed[addr]; changed = true; }   // retour confirmé
         }
         if (changed) persist();
 

@@ -42,6 +42,16 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
   - toucher le haut de l'écran pour ouvrir les réglages.
 - **Réglages** (app, ou *Réglages → Apps → KeepClose*) : Actif, Mode (N.I.C.O. / Ti Poucet), Périmètre (0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut), Nouveau trajet, Oublier balises.
 
+## À la limite de portée
+
+Le signal Bluetooth entre le Puck.js et la montre porte à quelques mètres, moins si le corps fait écran. Pour que l'alerte ne s'allume et ne s'éteigne pas par à-coups :
+
+- une balise à portée n'est déclarée perdue qu'après **10 s sans aucune trame** (un trou de réception plus court est ignoré) ; le dépassement du périmètre mesuré par la distance, lui, déclenche l'alerte sans délai ;
+- une balise hors de portée ne redevient « à portée » qu'après **3 trames reçues en 5 s**, avec une distance revenue sous le périmètre × 0,9. L'alerte s'arrête donc 1 à 2 s après un vrai retour, et une trame isolée ne l'interrompt pas ni ne lève une sourdine ;
+- après un redémarrage de la montre ou un changement d'app, la montre ne vibre pas tant que 10 s ne se sont pas écoulées sans trame.
+
+Ces durées sont les constantes `LOST_MS`, `RETURN_FRAMES` et `RETURN_MS` de `firmware/common/kccommon.js`. La vue débogage (ligne `trames N, derniere X s`) montre la réception en direct.
+
 ## Incompatibilités connues
 
 - **Apps qui scannent le Bluetooth** (`NRF.setScan`) : elles remplacent le scan KeepClose. KeepClose le relance automatiquement si aucune trame n'a été reçue depuis 10 s, mais l'autre app perd alors le sien.

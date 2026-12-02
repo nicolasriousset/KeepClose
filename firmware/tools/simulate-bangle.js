@@ -126,6 +126,7 @@ const count = (t, cmd) => t.writes.filter((c) => c === cmd).length;
 
   // ── Appairage au contact, confirmé par la balise ───────────────────────────
   assert.equal(KC.status(), "none");
+  assert.equal(C.LOST_MS, 10000);
   await at({ [A]: "contact" }, 4000);
   assert.equal(a.tag.state.owner, OWN, "la balise a adopté le bracelet");
   assert.equal(KC.status(), "pairing");
@@ -141,6 +142,16 @@ const count = (t, cmd) => t.writes.filter((c) => c === cmd).length;
   assert.equal(KC.status(), "out");
   assert.ok(buzz.filter((ms) => ms === 200).length >= 4, "alerte 200 ms / s");
   assert.equal(a.connects, 1, "aucune connexion pour une simple alerte");
+
+  // ── Limite de portée : une trame isolée de temps en temps n'interrompt pas l'alerte ──
+  buzz = [];
+  for (let i = 0; i < 4; i++) {   // une trame forte toutes les 4 s pendant 16 s
+    scanCb({ id: A, rssi: rssiAt(1), manufacturer: 0xFFFF, manufacturerData: K.encodeTag(OWN) });
+    await run(4000);
+    assert.equal(KC.status(), "out", "trame isolée : toujours hors de portée");
+  }
+  assert.ok(buzz.filter((ms) => ms === 200).length >= 14, "alerte ininterrompue pendant 16 s");
+  await at({ [A]: 8 }, 3000);
 
   assert.equal(typeof btn, "function", "bouton surveillé par le code boot");
   assert.equal(KC.core.nextAction(now), "snoozed", "les vibrations seules ne déclenchent aucune action");

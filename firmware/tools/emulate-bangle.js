@@ -79,6 +79,15 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     check("vibrations d'alerte 200 ms", (await evalJSON("T.buzz.filter(function(m){return m==200}).length")) >= 2);
     check("aucune connexion pour une simple alerte", (await evalJSON("T.connects")) === 1);
 
+    // ── Limite de portée : une trame isolée n'interrompt pas l'alerte ───────
+    await send("clearInterval(iv);T.buzz=[]");
+    for (let i = 0; i < 3; i++) { await send(frame(at(1))); await sleep(3800); }
+    check("trames isolées (1 toutes les 4 s) : toujours hors de portée, alerte ininterrompue",
+      (await evalJSON("[KC.status(), T.buzz.filter(function(m){return m==200}).length>=9]")).join() === "out,true",
+      await evalJSON("[KC.status(), T.buzz.length]"));
+    await send("var iv=setInterval(function(){" + frame(at(8)) + "},100)");
+    await sleep(1500);
+
     // ── Bouton physique (D7) ────────────────────────────────────────────────
     check("les vibrations seules ne déclenchent aucune action", (await evalJSON('KC.core.nextAction(Date.now())')) === "snoozed");
     await emu.press();
