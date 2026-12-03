@@ -2,8 +2,9 @@
  * KeepClose — app plein écran
  *   Haut     : mode, batterie de la montre, balises triées par distance
  *   Bas      : grand bouton d'action (identique à BTN1)
- *   Glisser ← → : bascule vue normale / vue débogage (RSSI des balises, balises vues non appairées,
- *                 journal des connexions : étapes et erreurs)
+ *   Flèche en haut à gauche : retour au cadran (le bouton physique, lui, déclenche l'action)
+ *   Réglage « Diagnostic » : remplace la liste par la vue de diagnostic (RSSI des balises, balises vues
+ *                 non appairées, réception, liaison, journal des connexions)
  *   Toucher le haut de l'écran : réglages
  */
 Bangle.loadWidgets();
@@ -12,7 +13,7 @@ Bangle.drawWidgets();
 if (!global.KC) { E.showMessage("KeepClose inactif\nRedemarrer la montre"); throw "KC absent"; }
 KC.appOpen = true;  // le bouton est géré ici : le code boot ne doit pas doubler l'action
 
-var debug = false, inMenu = false;
+var debug = false, inMenu = false;   // debug : reflet du réglage « Diagnostic », relu à chaque affichage
 var R = Bangle.appRect;
 var ACTION_Y = R.y + R.h - 50;
 
@@ -59,6 +60,7 @@ function drawDiag(y) {
 function draw() {
   if (inMenu) return;
   var s = KC.core.state, list = KC.list();
+  debug = s.diag;
   g.reset().clearRect(R.x, R.y, R.x2, R.y2);
 
   g.setFont("Vector", 18).setFontAlign(-1, -1);
@@ -95,12 +97,12 @@ function openSettings() {
 function setupUI() {
   Bangle.setUI({
     mode: "custom",
+    back: function () { load(); },   // flèche de retour : cadran
     btn: act,
     touch: function (_, e) {
       if (e.y >= ACTION_Y) act();
       else if (e.y < R.y + 24) openSettings();
-    },
-    swipe: function (dir) { if (dir) { debug = !debug; draw(); } }
+    }
   });
 }
 

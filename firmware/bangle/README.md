@@ -38,9 +38,10 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
 - **App KeepClose** (lanceur) :
   - balises triées par distance, batterie de la montre ;
   - grand bouton d'action en bas (le bouton physique fait la même chose, pour toutes les actions) ;
-  - glisser vers la gauche ou la droite pour afficher la vue débogage : RSSI brut et lissé de chaque balise (utile pour calibrer), balises vues mais non appairées avec leur signal, et journal des connexions (étapes, refus de la balise, erreurs) ; le même journal se lit dans la console avec `KC.log` ;
-  - toucher le haut de l'écran pour ouvrir les réglages.
-- **Réglages** (app, ou *Réglages → Apps → KeepClose*) : Actif, Mode (N.I.C.O. / Ti Poucet), Périmètre (0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut), Nouveau trajet, Oublier balises.
+  - **flèche en haut à gauche** : retour au cadran. Dans l'app, le bouton physique déclenche l'action ; il ne ferme pas l'app (un appui long de 2 s ramène aussi au cadran) ;
+  - toucher le haut de l'écran, sous la barre des widgets, pour ouvrir les réglages ;
+  - avec le réglage **Diagnostic** activé, la liste est remplacée par la vue de diagnostic : RSSI brut et lissé de chaque balise (utile pour calibrer), balises vues mais non appairées avec leur signal, nombre de trames reçues, état de la liaison et journal des connexions (étapes, refus de la balise, erreurs). Le même journal se lit dans la console avec `KC.log`.
+- **Réglages** (app, ou *Réglages → Apps → KeepClose*) : Actif, Mode (N.I.C.O. / Ti Poucet), Périmètre (0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut), Diagnostic (vue de diagnostic de l'app, mémorisé), Nouveau trajet, Oublier balises.
 
 ## À la limite de portée
 
@@ -50,7 +51,7 @@ Le signal Bluetooth entre le Puck.js et la montre porte à quelques mètres, moi
 - une balise hors de portée ne redevient « à portée » qu'après **3 trames reçues en 5 s**, avec une distance revenue sous le périmètre × 0,9. L'alerte s'arrête donc 1 à 2 s après un vrai retour, et une trame isolée ne l'interrompt pas ni ne lève une sourdine ;
 - après un redémarrage de la montre ou un changement d'app, la montre ne vibre pas tant que 10 s ne se sont pas écoulées sans trame.
 
-Ces durées sont les constantes `LOST_MS`, `RETURN_FRAMES` et `RETURN_MS` de `firmware/common/kccommon.js`. La vue débogage (ligne `trames N, derniere X s`) montre la réception en direct.
+Ces durées sont les constantes `LOST_MS`, `RETURN_FRAMES` et `RETURN_MS` de `firmware/common/kccommon.js`. La vue de diagnostic (ligne `trames N, derniere X s`) montre la réception en direct.
 
 ## Incompatibilités connues
 

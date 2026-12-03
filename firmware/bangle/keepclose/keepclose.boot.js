@@ -161,6 +161,7 @@
   };
   KC.setMode = function (m) { core.setMode(m); tick(); KC.emit("change"); };
   KC.setPerimeter = function (m) { core.setPerimeter(m); tick(); KC.emit("change"); };
+  KC.setDiag = function (on) { core.setDiag(on); KC.emit("change"); };
   KC.newTrip = function () { core.newTrip(); tick(); KC.emit("change"); };
   KC.forget  = function () { core.forget(); if (link) link.close(); tick(); KC.emit("change"); };
   KC.list    = function () { return core.list(Date.now()); };

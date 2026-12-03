@@ -145,6 +145,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     mode:      saved.mode === "trail" ? "trail" : "nico",
     enabled:   saved.enabled !== false,
     perimeter: validPerimeter(saved.perimeter),
+    diag:      !!saved.diag,   // vue de diagnostic de l'app (réglage mémorisé, sans effet sur la surveillance)
     paused:    !!saved.paused,
     paired:    listToSet(saved.paired),
     snoozed:   listToSet(saved.snoozed),
@@ -217,7 +218,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     state: s,
 
     toJSON: function () {
-      return { mode: s.mode, enabled: s.enabled, paused: s.paused, perimeter: s.perimeter,
+      return { mode: s.mode, enabled: s.enabled, paused: s.paused, perimeter: s.perimeter, diag: s.diag,
                paired: Object.keys(s.paired), snoozed: Object.keys(s.snoozed),
                reached: Object.keys(s.reached) };
     },
@@ -386,6 +387,8 @@ exports.createBracelet = function (ownCrc, saved, emit) {
 
     // N.I.C.O. : périmètre en mètres (l'une des valeurs de C.PERIMETERS)
     setPerimeter: function (m) { s.perimeter = validPerimeter(m); persist(); },
+
+    setDiag: function (on) { s.diag = !!on; persist(); },
 
     setEnabled: function (on) { s.enabled = !!on; clearRing(); s.trailRing = null; persist(); },
 

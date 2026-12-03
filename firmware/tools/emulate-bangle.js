@@ -130,8 +130,18 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     await sleep(1100);   // laisse l'app se redessiner
     screenshot("2-app-sonnerie");
     check("app ouverte : le code boot ne double pas l'action", (await evalJSON("KC.appOpen")) === true);
-    await noErrors("app : vue débogage", 'Bangle.emit("swipe",1,0)', 400);
+    await emu.press();
+    await sleep(500);
+    check("app : le bouton physique exécute l'action (arrêt de la sonnerie) sans fermer l'app",
+      (await tagState()) + "," + (await evalJSON("typeof actionLabel")) === "false,false,function");
+    await noErrors("app : un glissement ne change pas de vue", 'Bangle.emit("swipe",1,0)', 1200);
+    check("vue normale conservée après un glissement", (await evalJSON("debug")) === false);
+    await noErrors("réglage Diagnostic activé", "KC.setDiag(true)", 1200);
+    check("vue de diagnostic affichée et réglage persisté",
+      (await evalJSON("[debug, KC.core.toJSON().diag]")).join() === "true,true");
     screenshot("3-app-debug");
+    await noErrors("app relancée", 'eval(require("Storage").read("keepclose.app.js"))', 1300);
+    check("vue de diagnostic toujours active après relance de l'app", (await evalJSON("debug")) === true);
     await noErrors("réglages ouverts depuis l'app (haut de l'écran)", 'Bangle.emit("touch",1,{x:88,y:30,type:0})', 1500);
     screenshot("4-reglages");
     await noErrors("réglages : mode Ti Poucet", 'KC.setMode("trail")', 300);
@@ -147,6 +157,14 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     const mem = await evalJSON("process.memory()");
     console.log("Mémoire : " + mem.usage + "/" + mem.total + " blocs utilisés");
     check("mémoire < 50 % après app + widget", mem.usage < mem.total / 2, mem);
+
+    // ── Flèche de retour (en dernier : elle recharge la montre et efface cet environnement de test) ──
+    check("réglage Diagnostic mémorisé sur la montre", (await evalJSON('require("Storage").readJSON("keepclose.json").diag')) === true);
+    await noErrors("flèche de retour du menu des réglages : retour à l'app", 'Bangle.emit("touch",1,{x:12,y:12,type:0})', 1500);
+    check("l'app est toujours ouverte après la sortie du menu", (await evalJSON("[typeof actionLabel, inMenu]")).join() === "function,false");
+    screenshot("5-app-fleche-retour");
+    await send('Bangle.emit("touch",1,{x:12,y:12,type:0})', 2500);
+    check("flèche de retour de l'app : l'app est fermée", (await evalJSON('typeof actionLabel')) === "undefined");
   } catch (e) {
     emu.fail(e);
   }

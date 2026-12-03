@@ -21,6 +21,7 @@
   var KCC = require("kccommon").C;
   var PERIMETERS = KCC.PERIMETERS;
   function setPerimeter(m) { if (global.KC) KC.setPerimeter(m); else patch({ perimeter: m }); }
+  function setDiag(v) { if (global.KC) KC.setDiag(v); else patch({ diag: v }); }
   function newTrip() { if (global.KC) KC.newTrip(); else patch({ reached: [], paused: false }); }
   function forget() {
     if (global.KC) KC.forget(); else patch({ paired: [], snoozed: [], reached: [] });
@@ -49,6 +50,7 @@
         format: function (i) { return PERIMETERS[i] + " m"; },
         onchange: function (i) { setPerimeter(PERIMETERS[i]); }
       },
+      "Diagnostic": { value: !!c.diag, onchange: setDiag },
       "Nouveau trajet": function () { newTrip(); E.showMessage("Nouveau trajet"); setTimeout(showMenu, 800); },
       "Oublier balises": function () { confirm("Oublier toutes\nles balises ?", forget); }
     });

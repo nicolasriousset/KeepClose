@@ -216,6 +216,14 @@ test("périmètre réglable, persisté, valeur inconnue → défaut", () => {
   assert.equal(K.createBracelet(OWN, { perimeter: "x" }).toJSON().perimeter, C.PERIMETER_M);
 });
 
+test("réglage Diagnostic : désactivé par défaut, mémorisé et rechargé", () => {
+  const b = bracelet([]);
+  assert.equal(b.toJSON().diag, false);
+  b.setDiag(true);
+  assert.equal(b.events.filter(([e]) => e === "persist").pop()[1].diag, true);
+  assert.equal(K.createBracelet(OWN, JSON.parse(JSON.stringify(b.toJSON()))).state.diag, true);
+});
+
 test("périmètres de test 10 et 20 m acceptés", () => {
   const b = bracelet([TAG_A]);
   b.setPerimeter(10);
