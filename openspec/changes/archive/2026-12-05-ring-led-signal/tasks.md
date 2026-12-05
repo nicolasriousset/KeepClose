@@ -7,4 +7,4 @@
 
 ## 2. Validation sur le matériel
 
-- [ ] 2.1 Sur le XIAO puis sur le Puck.js réinstallés : demander une sonnerie depuis la montre et vérifier le clignotement blanc au rythme des bips, puis son arrêt ; avec les deux balises à portée, vérifier que seule la plus proche clignote
+- [x] 2.1 Sur le XIAO puis sur le Puck.js réinstallés : demander une sonnerie depuis la montre et vérifier le clignotement blanc au rythme des bips, puis son arrêt ; avec les deux balises à portée, vérifier que seule la plus proche clignote
