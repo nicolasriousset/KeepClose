@@ -39,19 +39,22 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
   const disconnect = () => send("T.on.disconnect()");
   const timers = () => evalJSON("Object.keys(T.timers).length");
   const state = () => evalJSON("[tag.isRinging(Date.now()),!!T.piezo]").then((a) => a.join());
+  // Les trois LEDs sont-elles éteintes (dernière écriture à 0 sur chacune) ?
+  const ledsOff = () => evalJSON("[T.dw[String(LED1)],T.dw[String(LED2)],T.dw[String(LED3)]]").then((a) => a.join() === "0,0,0");
 
   try {
     // ── Matériel Puck.js simulé ─────────────────────────────────────────────
     await noErrors("interception LEDs / piézo / bouton / BLE / timers / pile",
       'require("Storage").erase("kctag.json");' +
-      'global.T={pulses:[],pulseVals:[],pwm:[],pm:[],dw:{},adc:0,af:false,adv:null,scans:0,btn:null,batt:80,on:{},timers:{},result:null,' +
+      'global.T={pulses:[],pulseVals:[],pwm:[],pm:[],dw:{},ledw:[],adc:0,af:false,adv:null,scans:0,btn:null,batt:80,on:{},timers:{},result:null,' +
       'si:setInterval,st:setTimeout,ci:clearInterval};' +
       'global.LED1=D3;global.LED2=D4;global.LED3=D5;' +
       'global.digitalPulse=function(p,v,t){T.pulses.push([p==LED1?"red":p==LED2?"green":p==LED3?"blue":String(p),t]);T.pulseVals.push(v);};' +
       // Le son ne s'arrête que si la broche a été reconfigurée en sortie avant l'écriture de 0 (comme sur le matériel)
       'global.analogWrite=function(p,v,o){T.pwm.push([String(p),v,o&&o.freq]);T.piezo=true;T.af=true;};' +
       'global.pinMode=function(p,m){T.pm.push([String(p),m]);if(p==D1&&m=="output")T.af=false;};' +
-      'global.digitalWrite=function(p,v){T.dw[String(p)]=v;if(p==D1&&!v&&!T.af)T.piezo=false;};' +
+      // ledw : historique des écritures directes sur les LEDs (signal lumineux de la sonnerie)
+      'global.digitalWrite=function(p,v){T.dw[String(p)]=v;if(p==LED1||p==LED2||p==LED3)T.ledw.push(v);if(p==D1&&!v&&!T.af)T.piezo=false;};' +
       'global.analogRead=function(p){T.adcPin=String(p);return T.adc;};E.getAnalogVRef=function(){return 3.3;};' +
       'global.setWatch=function(cb,pin,o){T.btn=cb;T.btnOpts=o;T.btnPin=String(pin);};' +
       // Timers suivis : un timer encore présent dans T.timers est actif
@@ -89,7 +92,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     await sleep(3000);
     check("au repos : aucun scan", (await evalJSON("T.scans")) === 0);
     check("au repos : aucun timer actif", (await timers()) === 0, await evalJSON("T.timers"));
-    check("au repos : aucune LED", (await evalJSON("T.pulses.length")) === 0);
+    check("au repos : aucune LED", (await evalJSON("[T.pulses.length, T.ledw.indexOf(1)]")).join() === "0,-1");
 
     // ── Bouton sur une balise neuve ─────────────────────────────────────────
     await noErrors("appui bouton (balise neuve)", "T.btn()", 300);
@@ -118,6 +121,8 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     await send("T.pwm=[]");
     check("commande du propriétaire acceptée", (await write(K.encodeRing(OWNER, 15))) === C.RESULT_OK);
     await sleep(1100);   // un cycle complet du motif : au moins un bip a eu lieu
+    check("pendant la sonnerie : les trois LEDs clignotent (allumées puis éteintes, ensemble)",
+      (await evalJSON("(function(){var w=T.ledw.slice(-12);return [w.indexOf(1)>=0, w.indexOf(0)>=0, T.ledw.length%3]})()")).join() === "true,true,0");
     check("sonne, piézo piloté à 4 kHz", (await evalJSON("tag.isRinging(Date.now())&&T.pwm.length>0&&T.pwm[0][2]")) === 4000);
     await send("T.pwm=[]");
     await sleep(2000);
@@ -126,7 +131,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
 
     // ── Acquittement par le bouton ──────────────────────────────────────────
     await noErrors("appui bouton pendant la sonnerie", "T.btn()", 300);
-    check("acquittée : silence", (await state()) === "false,false");
+    check("acquittée : silence et LEDs éteintes", (await state()) + "," + (await ledsOff()) === "false,false,true");
     await write(K.encodeRing(OWNER, 15));
     check("toujours silencieuse si la commande est renouvelée", (await state()) === "false,false");
     await disconnect();
@@ -137,15 +142,15 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     // ── Arrêts ──────────────────────────────────────────────────────────────
     check("arrêt du son par reconfiguration de la broche (pinMode puis écriture de 0)",
       (await evalJSON('T.pm.filter(function(x){return x[0]==String(D1)&&x[1]=="output"}).length')) >= 2);
-    check("commande d'arrêt → silence", (await write(K.encodeStop())) === C.RESULT_OK && (await state()) === "false,false");
+    check("commande d'arrêt → silence et LEDs éteintes", (await write(K.encodeStop())) === C.RESULT_OK && (await state()) === "false,false" && (await ledsOff()));
     await write(K.encodeRing(OWNER, 15));
     await disconnect();
     await sleep(200);
-    check("connexion perdue → silence, plus aucun timer", (await state()) === "false,false" && (await timers()) === 0);
+    check("connexion perdue → silence, LEDs éteintes, plus aucun timer", (await state()) === "false,false" && (await ledsOff()) && (await timers()) === 0);
     await connect(FAR);
     await write(K.encodeRing(OWNER, 1));
     await sleep(1500);
-    check("durée expirée → silence, plus aucun timer", (await state()) === "false,false" && (await timers()) === 0);
+    check("durée expirée → silence, LEDs éteintes, plus aucun timer", (await state()) === "false,false" && (await ledsOff()) && (await timers()) === 0);
     await disconnect();
 
     // ── Pile faible, diagnostic, redémarrage ────────────────────────────────
@@ -164,7 +169,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     // ════ Second passage : configuration XIAO nRF52840 ═══════════════════════
     console.log("— configuration XIAO nRF52840 —");
     await send('global.KC_BOARD="XIAOBLE";require("Storage").erase("kctag.json");' +
-      'T.pulses=[];T.pulseVals=[];T.pwm=[];T.pm=[];T.dw={};T.adc=3.7*510/1510/3.3;T.af=false;T.piezo=false;T.btnPin=null;T.result=null;');
+      'T.pulses=[];T.pulseVals=[];T.pwm=[];T.pm=[];T.dw={};T.ledw=[];T.adc=3.7*510/1510/3.3;T.af=false;T.piezo=false;T.btnPin=null;T.result=null;');
     await noErrors("même firmware, relancé en configuration XIAO", 'eval(require("Storage").read("kctag-dist.js"))', 500);
     check("XIAO : puissance d'émission +8 dBm", (await evalJSON("T.tx")) === 8);
     check("XIAO : trame avec la référence -67 dBm (0xBD)",
@@ -182,9 +187,10 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     await send("T.pwm=[]");
     await write(K.encodeRing(OWNER, 15));
     await sleep(1100);
+    check("XIAO : les LEDs clignotent pendant la sonnerie", (await evalJSON("[T.ledw.indexOf(1)>=0, T.ledw.length%3]")).join() === "true,0");
     check("XIAO : sonnerie sur D1 à 2 900 Hz", JSON.stringify(await evalJSON("[T.pwm[0][0]==String(D1), T.pwm[0][2]]")) === "[true,2900]");
     await write(K.encodeStop());
-    check("XIAO : arrêt de la sonnerie, silence", (await state()) === "false,false");
+    check("XIAO : arrêt de la sonnerie, silence et LEDs éteintes", (await state()) === "false,false" && (await ledsOff()));
     await disconnect();
     await send("T.adc=3.3*510/1510/3.3;T.pulses=[];T.pulseVals=[];T.btn()", 600);
     check("XIAO : batterie à 3,3 V (10 %) → flash d'état puis double flash rouge",

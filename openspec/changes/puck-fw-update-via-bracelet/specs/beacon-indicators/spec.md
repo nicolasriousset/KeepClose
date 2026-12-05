@@ -13,7 +13,7 @@ Hors mise à jour de son firmware, la balise SHALL n'allumer aucune LED tant qu'
 Pendant une mise à jour du firmware, les signaux de mise à jour SHALL remplacer ce comportement.
 
 #### Scenario: Balise au repos
-- **WHEN** personne n'appuie sur le bouton et qu'aucun appairage ni aucune mise à jour n'a lieu
+- **WHEN** personne n'appuie sur le bouton et qu'aucun appairage, aucune sonnerie ni aucune mise à jour n'a lieu
 - **THEN** aucune LED de la balise ne s'allume
 
 #### Scenario: Balise neuve

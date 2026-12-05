@@ -7,7 +7,8 @@
  *     y compris pendant une connexion
  *   • ne scanne jamais : le bracelet lui parle en se connectant (service de commande)
  *   • au repos, aucun timer ni LED : seule l'émission radio consomme
- *   • bip-bip sur le piézo pendant une sonnerie, bouton d'acquittement / d'état
+ *   • pendant une sonnerie : bip-bip sur le piézo et LEDs qui clignotent en blanc au même rythme ;
+ *     bouton d'acquittement / d'état
  *
  * Ne pas envoyer ce fichier tel quel : utiliser firmware/puck/dist/kc-tag.js,
  * généré par `node firmware/tools/build.js` (kccommon inliné). Le même fichier sert aux deux cartes.
@@ -74,6 +75,12 @@ var linkRssi = null;   // signal de la connexion en cours, mesuré par la balise
 
 function ledPulse(color, ms) { digitalPulse(LEDS[color], HW.ledOn, ms); }
 
+// Les trois LEDs ensemble (blanc) : signal lumineux de la sonnerie
+function ledsAll(on) {
+  var v = on ? HW.ledOn : 1 - HW.ledOn;
+  digitalWrite(LEDS.red, v); digitalWrite(LEDS.green, v); digitalWrite(LEDS.blue, v);
+}
+
 function onTagEvent(ev, crc) {
   if (ev !== "adopted") return;
   storage.writeJSON(STORE, { owner: crc });
@@ -129,9 +136,12 @@ function onDisconnect() {
 // ── Sorties ──────────────────────────────────────────────────────────────────
 // Arrêt du son : la broche doit être reconfigurée en sortie. Écrire 0 ne suffit pas, elle resterait
 // pilotée par le générateur de signal et le son continuerait (constaté sur le XIAO le 2026-12-05).
+// Les LEDs suivent le piézo : blanc pendant un bip, éteintes pendant un silence et à l'arrêt. Le signal
+// reste ainsi visible sur une balise sans piézo, et montre laquelle des balises a été choisie.
 function piezo(on) {
   if (on === piezoOn) return;
   piezoOn = on;
+  ledsAll(on);
   if (on) analogWrite(HW.piezoA, 0.5, { freq: HW.piezoFreq });
   else { pinMode(HW.piezoA, "output"); digitalWrite(HW.piezoA, 0); }
 }
@@ -176,9 +186,7 @@ function kcStatus() {
 function start() {
   tag = KCC.createTag((storage.readJSON(STORE, 1) || {}).owner || 0, onTagEvent, HW.pairingRssi);
   // LEDs éteintes, piézo au repos
-  digitalWrite(LEDS.red, 1 - HW.ledOn);
-  digitalWrite(LEDS.green, 1 - HW.ledOn);
-  digitalWrite(LEDS.blue, 1 - HW.ledOn);
+  ledsAll(false);
   pinMode(HW.piezoA, "output"); digitalWrite(HW.piezoA, 0);
   pinMode(HW.piezoB, "output"); digitalWrite(HW.piezoB, 0);
   setServices();

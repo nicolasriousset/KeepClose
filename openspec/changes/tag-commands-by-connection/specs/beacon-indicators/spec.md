@@ -8,7 +8,7 @@ La balise SHALL n'allumer aucune LED tant qu'on ne le lui demande pas. Sur un ap
 - vert : appairée.
 
 #### Scenario: Balise au repos
-- **WHEN** personne n'appuie sur le bouton et qu'aucun appairage n'a lieu
+- **WHEN** personne n'appuie sur le bouton et qu'aucun appairage ni aucune sonnerie n'a lieu
 - **THEN** aucune LED de la balise ne s'allume
 
 #### Scenario: Balise neuve

@@ -39,7 +39,7 @@ Ne rien placer contre l'extrémité de la carte opposée au connecteur USB : c'e
 
 ## Utilisation
 
-Identique au Puck.js (voir `../puck/README.md`) : aucune LED au repos, flash bleu (non appairée) ou vert (appairée) à l'appui du bouton, double flash rouge sous 15 % de batterie, appairage en collant la balise 3 s contre la montre.
+Identique au Puck.js (voir `../puck/README.md`) : aucune LED au repos, flash bleu (non appairée) ou vert (appairée) à l'appui du bouton, clignotement blanc pendant une sonnerie, appairage en collant la balise 3 s contre la montre.
 
 - **Recharge** : brancher le XIAO en USB. Le niveau de batterie est donné par `kcStatus()`.
 - **Console sans câble** : le Web IDE peut aussi se connecter par Bluetooth (la balise s'appelle `KC-Tag`). Tant qu'il est connecté, la montre ne peut pas se connecter à la balise.

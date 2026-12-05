@@ -33,6 +33,7 @@ Au repos, la balise n'allume **aucune LED** et n'écoute pas la radio : elle ém
 | Flash vert | Appui sur le bouton | Balise appairée |
 | Double flash rouge après le flash d'état | Appui sur le bouton | Pile sous 15 % |
 | Vert fixe 1 s | Appairage | La balise a adopté le bracelet |
+| Blanc clignotant, deux éclats par seconde | Pendant une sonnerie | La montre fait sonner cette balise |
 
 La balise ne sait pas si le bracelet est à portée : cet état se lit sur la montre.
 
@@ -40,7 +41,7 @@ La balise ne sait pas si le bracelet est à portée : cet état se lit sur la mo
 - **Bouton** :
   - pendant une sonnerie, il coupe le son jusqu'à la fin de la connexion en cours (acquittement) ;
   - sinon, il fait flasher l'état.
-- **Sonnerie** : elle dure tant que la montre reste connectée. Si la connexion est perdue, la balise se tait.
+- **Sonnerie** : elle dure tant que la montre reste connectée. Si la connexion est perdue, la balise se tait. Les LEDs clignotent en blanc au rythme des bips, même sans piézo : c'est ce qui permet de voir quelle balise la montre a choisie.
 - **Diagnostic** : dans la console du Web IDE, taper `kcStatus()` pour afficher la pile, le propriétaire, la sonnerie et le signal de la connexion.
 
 ## Mise à jour depuis une version précédente
