@@ -35,7 +35,7 @@
 
 ## 6. Validation sur le matériel
 
-- [ ] 6.1 Mettre à jour un Puck installé avec le firmware actuel (version 0) par contact avec la montre : signaux bleu puis vert, 2 puis 3 vibrations, balise toujours appairée et publiant la version 1, durée consignée dans `firmware/VALIDATION.md` Fait le 2026-12-05 pour un Puck.js et un XIAO : les deux mises à jour ont abouti. Durée du transfert : moins de 30 s. **Reste à relever** : la version publiée après redémarrage (`kcStatus()` doit afficher « v1 »)
+- [x] 6.1 Mettre à jour un Puck installé avec le firmware actuel (version 0) par contact avec la montre : signaux bleu puis vert, 2 puis 3 vibrations, balise toujours appairée et publiant la version 1, durée consignée dans `firmware/VALIDATION.md` Fait le 2026-12-05 pour un Puck.js et un XIAO : les deux mises à jour ont abouti. Durée du transfert : moins de 30 s. **Reste à relever** : la version publiée après redémarrage (`kcStatus()` doit afficher « v1 ») `kcStatus()` affiche « v1 » après la mise à jour (2026-12-05).
 - [ ] 6.2 Interrompre une mise à jour en éloignant la montre : rouge sur la balise, vibration longue sur la montre, la balise refonctionne avec son ancien firmware ; reposer la balise, la mise à jour aboutit
 - [ ] 6.3 Avec deux balises appairées, mettre à jour la balise A pendant que la balise B sort du périmètre : l'alerte se déclenche pour B et pas pour A
 

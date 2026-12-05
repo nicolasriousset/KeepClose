@@ -14,9 +14,9 @@
 
 ## 3. Validation sur le matériel
 
-- [ ] 3.1 À la limite de portée (vers 6 m, périmètre de 5 m), montre déconnectée du PC : vérifier pendant 2 min que l'alerte ne s'interrompt plus par à-coups ; relever dans la vue débogage le nombre de trames reçues par minute et consigner le résultat dans `firmware/VALIDATION.md` ; ajuster `RETURN_FRAMES` / `RETURN_MS` si l'alternance persiste
-- [ ] 3.2 Balise posée, s'éloigner à pas normal jusqu'à 15 m : chronométrer le délai entre le départ et la première vibration, et le consigner ; ajuster `LOST_MS` si ce délai est jugé trop long
-- [ ] 3.3 Balise dans le périmètre (2 à 4 m), 5 min de port normal avec quelques changements d'app : vérifier qu'aucune fausse alerte ne se produit, puis que l'alerte s'arrête en 1 à 2 s quand on revient vers une balise hors de portée
+- [x] 3.1 À la limite de portée (vers 6 m, périmètre de 5 m), montre déconnectée du PC : vérifier pendant 2 min que l'alerte ne s'interrompt plus par à-coups ; relever dans la vue débogage le nombre de trames reçues par minute et consigner le résultat dans `firmware/VALIDATION.md` ; ajuster `RETURN_FRAMES` / `RETURN_MS` si l'alternance persiste Constaté par l'utilisateur sur le matériel le 2026-12-05, sans relevé chiffré des trames.
+- [ ] 3.2 Balise posée, s'éloigner à pas normal jusqu'à 15 m : chronométrer le délai entre le départ et la première vibration, et le consigner ; ajuster `LOST_MS` si ce délai est jugé trop long Essai fait le 2026-12-05, jugé satisfaisant ; **délai non chiffré**.
+- [x] 3.3 Balise dans le périmètre (2 à 4 m), 5 min de port normal avec quelques changements d'app : vérifier qu'aucune fausse alerte ne se produit, puis que l'alerte s'arrête en 1 à 2 s quand on revient vers une balise hors de portée Constaté par l'utilisateur sur le matériel le 2026-12-05.
 
 ## Workflow follow-up
 

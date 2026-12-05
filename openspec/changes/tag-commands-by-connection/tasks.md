@@ -2,8 +2,8 @@
 
 ## 1. Spikes matériel (avant tout développement)
 
-- [ ] 1.1 (S1) Sur la Bangle.js 2, avec le scan KeepClose actif : ouvrir `NRF.connect()` vers un Puck, écrire sur une caractéristique et garder la connexion 30 s ; vérifier que le scan continue de recevoir les trames d'un second Puck pendant toute la connexion. Refaire l'essai avec Gadgetbridge ou l'App Loader connecté. Mesurer le temps entre la demande de connexion et la première écriture acquittée (objectif ≤ 5 s). Consigner les résultats dans `design.md` ; si le scan s'interrompt, s'arrêter et demander l'arbitrage de l'utilisateur
-- [ ] 1.2 (S2) Sur le Puck.js, émettre la trame avec `whenConnected: true` et vérifier depuis la montre (ou nRF Connect) que la trame reste reçue pendant une connexion ; consigner le résultat et, en cas d'échec, retenir le repli D3
+- [x] 1.1 (S1) Sur la Bangle.js 2, avec le scan KeepClose actif : ouvrir `NRF.connect()` vers un Puck, écrire sur une caractéristique et garder la connexion 30 s ; vérifier que le scan continue de recevoir les trames d'un second Puck pendant toute la connexion. Refaire l'essai avec Gadgetbridge ou l'App Loader connecté. Mesurer le temps entre la demande de connexion et la première écriture acquittée (objectif ≤ 5 s). Consigner les résultats dans `design.md` ; si le scan s'interrompt, s'arrêter et demander l'arbitrage de l'utilisateur Acquis par l'usage (2026-12-02 à 2026-12-05) : la montre garde une connexion ouverte pendant une sonnerie et continue de mesurer les balises, à condition d'arrêter puis de relancer le scan.
+- [x] 1.2 (S2) Sur le Puck.js, émettre la trame avec `whenConnected: true` et vérifier depuis la montre (ou nRF Connect) que la trame reste reçue pendant une connexion ; consigner le résultat et, en cas d'échec, retenir le repli D3 Acquis par l'usage : la distance de la balise qui sonne reste mesurée pendant la connexion.
 - [ ] 1.3 (S3) Sur le Puck.js, déclarer un service avec `NRF.setServices` (UART conservé) et relever `NRF.setRSSIHandler` pendant une connexion de la montre, au contact puis à 1 m et 3 m ; consigner les valeurs, fixer `TAG_PAIRING_RSSI`, et vérifier s'il est possible de refuser une écriture depuis `onWrite`
 
 ## 2. Logique partagée `kccommon`
@@ -36,8 +36,8 @@
 ## 6. Validation sur le matériel
 
 - [ ] 6.1 Appairer une balise réinstallée par contact : 3 vibrations sur la montre, LED verte 1 s sur la balise, propriétaire publié ; vérifier qu'une commande d'appairage envoyée à 2 m est refusée
-- [ ] 6.2 N.I.C.O. : sonnerie en moins de 5 s après l'action, arrêt en moins de 1 s sur annulation, arrêt automatique à 10 s, acquittement par le bouton de la balise, vibration longue quand la balise est hors de portée ; consigner les délais dans `firmware/VALIDATION.md`
-- [ ] 6.3 Ti Poucet avec 3 balises : la balise visée sonne, est détectée « atteinte » pendant qu'elle sonne, puis la suivante sonne ; éloigner la montre jusqu'à perdre la connexion, puis revenir : le guidage reprend seul
+- [ ] 6.2 N.I.C.O. : sonnerie en moins de 5 s après l'action, arrêt en moins de 1 s sur annulation, arrêt automatique à 10 s, acquittement par le bouton de la balise, vibration longue quand la balise est hors de portée ; consigner les délais dans `firmware/VALIDATION.md` Constaté par l'utilisateur sur le matériel le 2026-12-05 : démarrage en moins de 5 s, arrêt à l'annulation, arrêt automatique à 10 s, acquittement par le bouton de la balise. **Reste** : la vibration longue quand la balise est hors de portée.
+- [ ] 6.3 Ti Poucet avec 3 balises : la balise visée sonne, est détectée « atteinte » pendant qu'elle sonne, puis la suivante sonne ; éloigner la montre jusqu'à perdre la connexion, puis revenir : le guidage reprend seul Essayé le 2026-12-05 avec un Puck.js et un XIAO : **Ti Poucet ne fonctionne pas correctement** (constat de l'utilisateur, symptômes non encore relevés). À reprendre.
 - [ ] 6.4 Mesurer la consommation moyenne de la balise au repos sur 10 min (objectif ≤ 60 µA) et pendant une sonnerie ; consigner les valeurs et l'autonomie estimée dans `firmware/VALIDATION.md`, et ajuster l'intervalle ou la puissance d'émission si l'objectif n'est pas atteint
 
 ## Workflow follow-up

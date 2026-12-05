@@ -13,4 +13,4 @@
 
 ## 3. Validation sur le matériel
 
-- [ ] 3.1 Sur la montre : toucher la flèche ramène au cadran ; activer « Diagnostic », fermer et rouvrir l'app : la vue de diagnostic est toujours là
+- [x] 3.1 Sur la montre : toucher la flèche ramène au cadran ; activer « Diagnostic », fermer et rouvrir l'app : la vue de diagnostic est toujours là Constaté par l'utilisateur sur le matériel le 2026-12-05.

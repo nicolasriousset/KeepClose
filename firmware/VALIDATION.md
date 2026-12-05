@@ -10,6 +10,13 @@ Relevés et observations faits sur le vrai matériel (Bangle.js 2, Puck.js, XIAO
 - Durée du transfert : moins de 30 s (observation, sans chronométrage), pour un objectif de 60 s.
 - Non relevé : la place libre en mémoire flash du Puck.js, la surveillance d'une autre balise pendant le transfert, et les cas d'échec (montre éloignée en cours de transfert).
 
+## 2026-12-05 — Constats d'usage (app 0.18, Puck.js et XIAO en firmware version 1)
+
+- Flèche de retour, réglage Diagnostic conservé, lignes par balise lisibles et de la bonne couleur : conformes.
+- Sonnerie N.I.C.O. : démarrage en moins de 5 s, arrêt à l'annulation, arrêt automatique à 10 s, acquittement par le bouton de la balise.
+- Limite de portée : pas d'à-coups de l'alerte, pas de fausse alerte en port normal. Délai d'alerte en s'éloignant jugé satisfaisant, non chiffré.
+- **Ti Poucet : ne fonctionne pas correctement.** Symptômes non relevés ; à reprendre avec la vue de diagnostic.
+
 ## 2026-12-05 — Espruino sur XIAO nRF52840
 
 ### Installation

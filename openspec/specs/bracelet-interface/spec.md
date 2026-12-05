@@ -61,26 +61,38 @@ Un appui SHALL déclencher au plus une action. Chaque déclenchement SHALL être
 ### Requirement: App de consultation
 L'app plein écran KeepClose SHALL afficher :
 - le mode actif ;
-- la liste des balises appairées, triées par distance croissante (les balises non vivantes en dernier) ;
-- pour chaque balise, sa distance (voir « Affichage de la distance ») et ses états sourdine / atteinte / en sonnerie ;
+- une ligne par balise détectée : les appairées d'abord, par distance croissante (non vivantes en dernier), puis les non appairées ;
+- sur chaque ligne : identifiant (4 derniers chiffres hexadécimaux de l'adresse), distance, signal lissé en dBm, états sourdine / atteinte / en sonnerie ;
 - le niveau de batterie de la montre.
 
 Les textes SHALL utiliser une police de grande taille.
 
 #### Scenario: Consultation des balises
 - **WHEN** l'utilisateur ouvre l'app avec deux balises appairées, l'une à 0,3 m et l'autre jamais mesurée
-- **THEN** la balise à 0,3 m apparaît en premier avec sa distance, et l'autre apparaît avec la mention « hors portée »
+- **THEN** la balise à 0,3 m apparaît en premier avec son identifiant, sa distance et son signal, et l'autre apparaît avec son identifiant et la mention « hors portée »
+
+#### Scenario: Balise non appairée à proximité
+- **WHEN** une balise KeepClose non appairée est reçue pendant que l'app est ouverte
+- **THEN** elle apparaît sur sa propre ligne, après les balises appairées, avec son identifiant, sa distance estimée et son signal
+
+#### Scenario: Balise non appairée sans effet sur la surveillance
+- **WHEN** une balise non appairée est reçue, proche ou lointaine
+- **THEN** elle ne déclenche aucune alerte et n'est jamais choisie pour une sonnerie
 
 ### Requirement: Affichage de la distance
-Pour une balise reçue, l'app SHALL afficher sa distance estimée, en rouge quand la balise est hors du périmètre. Pour une balise qui n'est plus reçue, l'app SHALL afficher en rouge sa dernière distance estimée et le temps écoulé depuis sa dernière trame. Une balise jamais mesurée SHALL être affichée « hors portée ».
+Chaque ligne de balise SHALL être colorée selon son état : vert pour une balise appairée à portée, rouge pour une balise appairée hors de portée, bleu pour une balise non appairée. Pour une balise reçue, la ligne SHALL donner sa distance estimée. Pour une balise appairée qui n'est plus reçue, elle SHALL donner en rouge sa dernière distance estimée et le temps écoulé depuis sa dernière trame. Une balise appairée jamais mesurée SHALL être affichée « hors portée ».
 
 #### Scenario: Balise hors du périmètre mais reçue
-- **WHEN** le périmètre vaut 5 m et qu'une balise reçue est estimée à 7 m
-- **THEN** l'app affiche « 7.0 m » en rouge
+- **WHEN** le périmètre vaut 5 m et qu'une balise appairée reçue est estimée à 7 m
+- **THEN** sa ligne est rouge et donne la distance « 7.0m »
 
 #### Scenario: Balise perdue
-- **WHEN** une balise estimée à 6,2 m n'est plus reçue depuis 12 s
-- **THEN** l'app affiche en rouge sa dernière distance et l'ancienneté, par exemple « ~6.2m 12s »
+- **WHEN** une balise appairée estimée à 6,2 m n'est plus reçue depuis 12 s
+- **THEN** sa ligne, en rouge, donne sa dernière distance et l'ancienneté, par exemple « ~6.2m 12s »
+
+#### Scenario: Trois états, trois couleurs
+- **WHEN** l'app affiche une balise appairée à portée, une balise appairée hors de portée et une balise non appairée
+- **THEN** leurs lignes sont respectivement verte, rouge et bleue
 
 ### Requirement: Réglages
 Le bracelet SHALL proposer des réglages accessibles depuis le menu Réglages de la montre et depuis l'app :
@@ -95,3 +107,29 @@ Désactivé, le bracelet SHALL cesser de scanner, d'émettre sa trame KeepClose 
 #### Scenario: Désactivation
 - **WHEN** l'utilisateur désactive KeepClose dans les réglages
 - **THEN** le bracelet n'émet plus de trame KC et ne vibre plus pour les balises
+
+### Requirement: Retour au cadran depuis l'app
+L'app plein écran KeepClose SHALL afficher une flèche de retour en haut à gauche de l'écran. Toucher cette flèche SHALL fermer l'app et ramener au cadran. Dans l'app, un appui court sur le bouton physique SHALL continuer de déclencher l'action, et non le retour.
+
+#### Scenario: Sortie par la flèche
+- **WHEN** l'utilisateur touche la flèche de retour dans l'app KeepClose
+- **THEN** la montre affiche son cadran et la surveillance continue en arrière-plan
+
+#### Scenario: Le bouton ne ferme pas l'app
+- **WHEN** l'utilisateur appuie brièvement sur le bouton physique dans l'app KeepClose
+- **THEN** l'action est exécutée et l'app reste affichée
+
+### Requirement: Vue de diagnostic
+Les réglages SHALL proposer une entrée « Diagnostic », désactivée par défaut et mémorisée. Activée, l'app SHALL remplacer la liste normale par une vue de diagnostic : signal brut et lissé de chaque balise appairée, balises vues mais non appairées avec leur signal, nombre de trames reçues et ancienneté de la dernière, état de la liaison, et journal des dernières connexions. Aucun geste de glissement ne SHALL activer cette vue.
+
+#### Scenario: Activation depuis les réglages
+- **WHEN** l'utilisateur active « Diagnostic » dans les réglages puis revient à l'app
+- **THEN** l'app affiche la vue de diagnostic
+
+#### Scenario: Réglage mémorisé
+- **WHEN** « Diagnostic » est activé et que l'utilisateur ferme puis rouvre l'app, ou redémarre la montre
+- **THEN** l'app affiche toujours la vue de diagnostic
+
+#### Scenario: Glissement sans effet
+- **WHEN** l'utilisateur glisse le doigt sur l'écran de l'app
+- **THEN** la vue affichée ne change pas
