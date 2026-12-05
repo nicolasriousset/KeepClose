@@ -2,7 +2,7 @@
 
 ## 1. Spikes sur le XIAO sous Espruino (avant le développement)
 
-- [x] 1.1 (S1) Par la console Espruino : relever les broches derrière `LED1`, `LED2`, `LED3` et `BTN`, puis écrire 0 et 1 sur chaque LED et noter laquelle s'allume et de quelle couleur ; faire sonner le piézo et lire le bouton ; consigner le sens d'allumage et la correspondance des broches dans `design.md`. Fait le 2026-12-05 pour les broches, le bouton (`D2`), le piézo (`D0`/`D1`, arrêt par `pinMode`, 2 900 Hz) ; **reste le sens d'allumage des LEDs**
+- [x] 1.1 (S1) Par la console Espruino : relever les broches derrière `LED1`, `LED2`, `LED3` et `BTN`, puis écrire 0 et 1 sur chaque LED et noter laquelle s'allume et de quelle couleur ; faire sonner le piézo et lire le bouton ; consigner le sens d'allumage et la correspondance des broches dans `design.md`. Fait le 2026-12-05 pour les broches, le bouton (`D2`), le piézo (`D0`/`D1`, arrêt par `pinMode`, 2 900 Hz)  ; sens des LEDs établi ensuite par l'observation (allumées en écrivant 1, Espruino inverse ces broches)
 - [ ] 1.2 (S2) Débrancher l'USB et alimenter le XIAO par sa batterie, console par Bluetooth : relever `analogRead` sur la broche de tension avec et sans la broche d'activation, comparer à la tension mesurée au multimètre, et fixer la broche, l'activation et le facteur de conversion ; consigner dans `design.md` (D3). Si aucune lecture n'est exploitable, retenir le repli et le noter
 - [x] 1.3 (S3) XIAO émettant la trame KeepClose à +8 dBm, collé à la montre dans trois orientations : relever le signal brut affiché par la vue de diagnostic, puis le signal de la connexion mesuré par le XIAO (`NRF.setRSSIHandler`) ; décider entre la règle dérivée et le second octet (D4), fixer `tagPairingRssi`, et consigner la décision dans `design.md`
 - [ ] 1.4 (S4) Mesurer la consommation moyenne du XIAO sur batterie, USB débranché, en émission seule pendant 10 min ; la consigner dans `firmware/VALIDATION.md`. Au-delà de 700 µA, s'arrêter et demander l'arbitrage de l'utilisateur. Conserver hors du dépôt le fichier UF2 d'Espruino utilisé et noter sa version
@@ -34,7 +34,7 @@
 
 ## 6. Validation sur le matériel
 
-- [ ] 6.1 Installer le firmware sur le XIAO en suivant `firmware/xiao/README.md`, puis l'appairer par contact : 3 vibrations sur la montre, LED verte 1 s sur la balise ; vérifier le flash d'état au bouton et la sonnerie depuis la montre
+- [x] 6.1 Installer le firmware sur le XIAO en suivant `firmware/xiao/README.md`, puis l'appairer par contact : 3 vibrations sur la montre, LED verte 1 s sur la balise ; vérifier le flash d'état au bouton et la sonnerie depuis la montre. Constaté le 2026-12-05 : appairage par contact, flash vert au bouton, sonnerie en bip-bip avec clignotement blanc, LED verte 1 s lors d'un nouvel appairage
 - [ ] 6.2 Avec un Puck et un XIAO appairés au même bracelet, posés côte à côte à 1 m, 3 m et 5 m : relever les distances affichées pour les deux et les consigner dans `firmware/VALIDATION.md` ; elles doivent être proches l'une de l'autre et de la distance réelle
 - [ ] 6.3 Vérifier sur le XIAO alimenté par batterie le niveau indiqué par `kcStatus()` à pleine charge et après quelques jours d'usage, et consigner l'autonomie observée
 
