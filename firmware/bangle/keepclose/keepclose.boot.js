@@ -147,10 +147,18 @@
   // Bouton physique (D7) : hors de l'app, il n'agit que pendant une alerte ou une sonnerie ;
   // le reste du temps il garde son rôle système. Dans l'app (KC.appOpen), c'est l'app qui le gère.
   // Pas de double tap : le vibreur déclenche l'accéléromètre (faux doubles taps constatés).
-  function onButton() {
-    if (KC.appOpen) return;
+  function alertAction() {
     var next = core.nextAction(Date.now());
     if (next === "snoozed" || next === "ringCancelled") KC.action();
+  }
+  function onButton() {
+    if (KC.appOpen) return;
+    alertAction();
+  }
+  // Montre verrouillée : le firmware absorbe l'appui qui la déverrouille (ni setWatch ni l'app ne le voient),
+  // mais signale un déverrouillage par le bouton. L'action part donc dès ce premier appui, app ouverte ou non.
+  function onLock(locked, reason) {
+    if (!locked && reason === "button") alertAction();
   }
 
   KC.setEnabled = function (on) {
@@ -173,6 +181,7 @@
   setInterval(tick, TICK_MS);
   setInterval(watchdog, WATCHDOG_MS);
   setWatch(onButton, BTN1, { repeat: true, edge: "rising", debounce: 50 });
+  Bangle.on("lock", onLock);
   // Changement d'app : le code boot est relancé, la connexion en cours doit être coupée
   E.on("kill", function () { if (link) link.kill(); });
   tick();

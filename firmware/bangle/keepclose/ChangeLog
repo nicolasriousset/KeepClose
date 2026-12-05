@@ -13,3 +13,5 @@
 0.13: Vue de diagnostic : les balises vues non appairées restent affichées quand le journal est rempli (elles étaient chassées de l'écran)
 0.14: App : une ligne par balise détectée (identifiant, distance, signal) ; vert à portée, rouge hors de portée, bleu non appairée
 0.15: Calibration remesurée (2026-12-05) : signal de référence à 1 m de −75 dBm au lieu de −72, les distances étaient surestimées d'environ 50 %
+0.16: Distance calculée avec la puissance de référence publiée par chaque balise (Puck.js -75 dBm, XIAO nRF52840 -67 dBm) ; sans cet octet, valeur du Puck.js
+0.17: Montre verrouillée : l'appui qui la déverrouille met aussi l'alerte en sourdine ou arrête la sonnerie (il fallait deux appuis) ; correction d'une erreur lors de l'annulation d'une sonnerie pendant la connexion

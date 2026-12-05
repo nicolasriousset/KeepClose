@@ -90,8 +90,10 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
 
     // ── Bouton physique (D7) ────────────────────────────────────────────────
     check("les vibrations seules ne déclenchent aucune action", (await evalJSON('KC.core.nextAction(Date.now())')) === "snoozed");
+    await noErrors("montre verrouillée pendant l'alerte", "Bangle.setLocked(true)", 400);
     await emu.press();
-    check("bouton pendant l'alerte → sourdine", (await evalJSON('KC.core.nextAction(Date.now())')) === "ring");
+    check("montre verrouillée : un seul appui déverrouille et met l'alerte en sourdine",
+      (await evalJSON('[KC.core.nextAction(Date.now()), Bangle.isLocked()]')).join() === "ring,false");
     await send("T.buzz=[]");
     await sleep(2500);
     check("silence après snooze", (await evalJSON("T.buzz.length")) === 0);
@@ -115,6 +117,12 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     check("échec au bout de 8 s : vibration longue, sonnerie abandonnée",
       (await evalJSON("[T.buzz.indexOf(800)>=0, KC.core.nextAction(Date.now())]")).join() === "true,ring");
     await sleep(12500);   // la tentative de connexion se solde, la liaison se libère
+    // Annulation pendant que la connexion est encore en cours d'ouverture (balise toujours injoignable)
+    await noErrors("sonnerie lancée vers la balise injoignable", "KC.action()", 400);
+    const cancel = await noErrors("annulation pendant l'ouverture de la connexion : aucune erreur", "KC.action()", 600);
+    check("sonnerie annulée proprement, liaison sans opération en cours",
+      (await evalJSON("[KC.core.nextAction(Date.now()), KC.linkState()]")).join() === "ring,tentative en attente", await evalJSON("[KC.core.nextAction(Date.now()), KC.linkState()]"));
+    await sleep(21000);   // la tentative abandonnée finit par se solder
     await send("T.reach=true");
     await noErrors("sonnerie puis perte de connexion", "KC.action()", 900);
     await noErrors("perte de connexion", "T.drop()", 600);

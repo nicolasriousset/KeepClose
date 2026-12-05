@@ -5,6 +5,8 @@
  * (même moteur JavaScript) et on intercepte LEDs, piézo, bouton, BLE, timers et pile.
  * Vérifie la compatibilité Espruino du code et rejoue les scénarios des specs côté balise :
  * la balise ne scanne jamais, n'a aucun timer au repos, et obéit aux commandes d'une connexion.
+ * Deux passages : en configuration Puck.js (scénario complet), puis en configuration XIAO nRF52840
+ * (ce qui diffère : puissance, référence publiée, broches, batterie).
  *
  *   node firmware/tools/emulate-puck.js <chemin/vers/EspruinoWebIDE/emu>
  *   (prérequis : voir emulate-bangle.js)
@@ -19,8 +21,10 @@ const TAG_ADDR = "aa:bb:cc:dd:ee:01 random";
 const OWNER = K.crc16("11:22:33:44:55:66 random");
 const OTHER = K.crc16("66:55:44:33:22:11 random");
 const CONTACT = C.TAG_PAIRING_RSSI + 5, FAR = C.TAG_PAIRING_RSSI - 25;
-// Mémoire du firmware d'avant ce change (commit a8c2e85), mesurée par ce script avec KC_DIST / KC_MEM_ONLY
-const BASELINE_BLOCKS = 424;
+// Budget mémoire du firmware balise : environ un quart des ~2500 blocs d'un Puck.js, la carte la plus limitée.
+// Mesures dans ce script (KC_DIST / KC_MEM_ONLY) : 424 blocs avant le change tag-commands-by-connection,
+// 416 après, 481 avec la prise en charge du XIAO (table des cartes, mesure de batterie).
+const MEMORY_BUDGET_BLOCKS = 600;
 
 require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(async (emu) => {
   const { send, evalJSON, check, noErrors, sleep } = emu;
@@ -40,13 +44,16 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     // ── Matériel Puck.js simulé ─────────────────────────────────────────────
     await noErrors("interception LEDs / piézo / bouton / BLE / timers / pile",
       'require("Storage").erase("kctag.json");' +
-      'global.T={pulses:[],pwm:[],adv:null,scans:0,btn:null,batt:80,on:{},timers:{},result:null,' +
+      'global.T={pulses:[],pulseVals:[],pwm:[],pm:[],dw:{},adc:0,af:false,adv:null,scans:0,btn:null,batt:80,on:{},timers:{},result:null,' +
       'si:setInterval,st:setTimeout,ci:clearInterval};' +
       'global.LED1=D3;global.LED2=D4;global.LED3=D5;' +
-      'global.digitalPulse=function(p,v,t){T.pulses.push([p==LED1?"red":p==LED2?"green":p==LED3?"blue":String(p),t]);};' +
-      'global.analogWrite=function(p,v,o){T.pwm.push([String(p),v,o&&o.freq]);T.piezo=true;};' +
-      'global.digitalWrite=function(p,v){if(p==D1&&!v)T.piezo=false;};' +
-      'global.setWatch=function(cb,pin,o){T.btn=cb;T.btnOpts=o;};' +
+      'global.digitalPulse=function(p,v,t){T.pulses.push([p==LED1?"red":p==LED2?"green":p==LED3?"blue":String(p),t]);T.pulseVals.push(v);};' +
+      // Le son ne s'arrête que si la broche a été reconfigurée en sortie avant l'écriture de 0 (comme sur le matériel)
+      'global.analogWrite=function(p,v,o){T.pwm.push([String(p),v,o&&o.freq]);T.piezo=true;T.af=true;};' +
+      'global.pinMode=function(p,m){T.pm.push([String(p),m]);if(p==D1&&m=="output")T.af=false;};' +
+      'global.digitalWrite=function(p,v){T.dw[String(p)]=v;if(p==D1&&!v&&!T.af)T.piezo=false;};' +
+      'global.analogRead=function(p){T.adcPin=String(p);return T.adc;};E.getAnalogVRef=function(){return 3.3;};' +
+      'global.setWatch=function(cb,pin,o){T.btn=cb;T.btnOpts=o;T.btnPin=String(pin);};' +
       // Timers suivis : un timer encore présent dans T.timers est actif
       'global.setInterval=function(f,ms){var id=T.si(f,ms);T.timers["i"+id]=ms;return id;};' +
       'global.clearInterval=function(id){if(id===undefined)throw new Error("clearInterval(undefined)");delete T.timers["i"+id];T.ci(id);};' +
@@ -67,7 +74,9 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     const memFw = (await evalJSON("process.memory().usage")) - memBefore;
     if (process.env.KC_MEM_ONLY) { console.log("Mémoire du firmware : " + memFw + " blocs"); process.exit(0); }
     check("trame balise neuve : KC type 2, propriétaire 0",
-      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0)));
+      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0, C.P1M)));
+    check("Puck.js : référence publiée -75 dBm, bouton intégré, piézo D1/D2, LEDs allumées à 1",
+      (await evalJSON("[T.adv.manufacturerData[5], T.btnPin==String(BTN), T.dw[String(D2)], T.dw[String(LED1)]]")).join() === "181,true,0,0");
     check("advertising 500 ms, maintenu pendant une connexion", (await evalJSON("[T.adv.interval,T.adv.whenConnected]")).join() === "500,true");
     check("puissance d'émission +4 dBm", (await evalJSON("T.tx")) === 4);
     check("service de commande : écriture (4 octets max) + résultat en lecture, UART conservé",
@@ -96,7 +105,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     check("appairage au contact accepté", (await write(K.encodePair(OWNER))) === C.RESULT_OK && (await evalJSON("tag.state.owner")) === OWNER);
     check("propriétaire persisté (kctag.json)", (await evalJSON('require("Storage").readJSON("kctag.json").owner')) === OWNER);
     check("trame mise à jour avec le propriétaire",
-      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(OWNER)));
+      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(OWNER, C.P1M)));
     check("LED verte 1 s à l'adoption", JSON.stringify(await pulses("green")) === JSON.stringify([["green", 1000]]));
     await disconnect();
     check("fin de connexion : mesure du signal arrêtée", (await evalJSON("typeof T.rssiCb")) === "undefined");
@@ -126,6 +135,8 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     check("nouvelle connexion : sonne à nouveau", (await evalJSON("tag.isRinging(Date.now())")) === true);
 
     // ── Arrêts ──────────────────────────────────────────────────────────────
+    check("arrêt du son par reconfiguration de la broche (pinMode puis écriture de 0)",
+      (await evalJSON('T.pm.filter(function(x){return x[0]==String(D1)&&x[1]=="output"}).length')) >= 2);
     check("commande d'arrêt → silence", (await write(K.encodeStop())) === C.RESULT_OK && (await state()) === "false,false");
     await write(K.encodeRing(OWNER, 15));
     await disconnect();
@@ -144,13 +155,43 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     check("kcStatus() donne la pile et le propriétaire", /pile=10%.*proprietaire=0x/.test(await evalJSON("kcStatus()")));
     await noErrors("redémarrage (firmware relancé)", 'eval(require("Storage").read("kctag-dist.js"))', 500);
     check("propriétaire relu après redémarrage",
-      (await evalJSON("tag.state.owner")) === OWNER && JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(OWNER)));
+      (await evalJSON("tag.state.owner")) === OWNER && JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(OWNER, C.P1M)));
     check("aucun scan pendant tout le scénario", (await evalJSON("T.scans")) === 0);
 
-    console.log("Mémoire du firmware : " + memFw + " blocs (avant ce change : " + BASELINE_BLOCKS + " ; un Puck.js en a ~2500 au total)");
-    check("mémoire ≤ celle du firmware précédent", memFw <= BASELINE_BLOCKS, memFw);
+    console.log("Mémoire du firmware : " + memFw + " blocs (budget : " + MEMORY_BUDGET_BLOCKS + " ; un Puck.js en a ~2500 au total)");
+    check("mémoire du firmware dans le budget", memFw <= MEMORY_BUDGET_BLOCKS, memFw);
+
+    // ════ Second passage : configuration XIAO nRF52840 ═══════════════════════
+    console.log("— configuration XIAO nRF52840 —");
+    await send('global.KC_BOARD="XIAOBLE";require("Storage").erase("kctag.json");' +
+      'T.pulses=[];T.pulseVals=[];T.pwm=[];T.pm=[];T.dw={};T.adc=3.7*510/1510/3.3;T.af=false;T.piezo=false;T.btnPin=null;T.result=null;');
+    await noErrors("même firmware, relancé en configuration XIAO", 'eval(require("Storage").read("kctag-dist.js"))', 500);
+    check("XIAO : puissance d'émission +8 dBm", (await evalJSON("T.tx")) === 8);
+    check("XIAO : trame avec la référence -67 dBm (0xBD)",
+      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0, -67)) && (await evalJSON("T.adv.manufacturerData[5]")) === 0xBD);
+    check("XIAO : bouton sur D2, tirage interne, front descendant, jamais BTN",
+      (await evalJSON('[T.btnPin==String(D2), T.btnPin!=String(BTN), T.btnOpts.edge, T.pm.some(function(x){return x[0]==String(D2)&&x[1]=="input_pullup"})]')).join() === "true,true,falling,true");
+    check("XIAO : piézo entre D1 et D0, D0 tenue à 0", (await evalJSON("[T.dw[String(D0)], T.dw[String(D1)]]")).join() === "0,0");
+    check("XIAO : LEDs éteintes au démarrage (écrites à 0)", (await evalJSON("[T.dw[String(LED1)],T.dw[String(LED2)],T.dw[String(LED3)]]")).join() === "0,0,0");
+    await send("T.btn()", 400);
+    check("XIAO : flash d'état par une impulsion à 1", JSON.stringify(await evalJSON("[T.pulses, T.pulseVals]")) === JSON.stringify([[["blue", 40]], [1]]));
+    check("XIAO : batterie à 3,7 V → environ 50 %", /XIAO.*pile=(49|50|51)%/.test(await evalJSON("kcStatus()")), await evalJSON("kcStatus()"));
+    check("XIAO : tension lue sur D32, diviseur activé par D14 à 0", (await evalJSON("[T.adcPin==String(D32), T.dw[String(D14)]]")).join() === "true,0");
+    await connect(CONTACT);
+    check("XIAO : appairage au contact accepté", (await write(K.encodePair(OWNER))) === C.RESULT_OK);
+    await send("T.pwm=[]");
+    await write(K.encodeRing(OWNER, 15));
+    await sleep(1100);
+    check("XIAO : sonnerie sur D1 à 2 900 Hz", JSON.stringify(await evalJSON("[T.pwm[0][0]==String(D1), T.pwm[0][2]]")) === "[true,2900]");
+    await write(K.encodeStop());
+    check("XIAO : arrêt de la sonnerie, silence", (await state()) === "false,false");
+    await disconnect();
+    await send("T.adc=3.3*510/1510/3.3;T.pulses=[];T.pulseVals=[];T.btn()", 600);
+    check("XIAO : batterie à 3,3 V (10 %) → flash d'état puis double flash rouge",
+      JSON.stringify(await evalJSON("[T.pulses, T.pulseVals]")) === JSON.stringify([[["green", 40], ["red", [40, 150, 40]]], [1, 1]]));
+    check("XIAO : aucun scan, aucun timer au repos", (await evalJSON("T.scans")) === 0 && (await timers()) === 0);
   } catch (e) {
     emu.fail(e);
   }
-  emu.finish("émulation Puck");
+  emu.finish("émulation Puck et XIAO");
 });

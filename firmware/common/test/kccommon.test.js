@@ -47,6 +47,16 @@ test("trame balise : aller-retour, propriétaire 0x1A2B → octets 2B 1A", () =>
   assert.deepEqual(K.decode(0xFFFF, K.encodeTag(0)), { type: 2, owner: 0 });
 });
 
+test("puissance de référence : octet signé en fin de trame, absent accepté", () => {
+  assert.deepEqual(K.encodeTag(0x1A2B, -67), [0x4B, 0x43, 0x02, 0x2B, 0x1A, 0xBD]);
+  assert.deepEqual(K.decode(0xFFFF, K.encodeTag(0x1A2B, -67)), { type: 2, owner: 0x1A2B, ref: -67 });
+  assert.equal(K.decode(0xFFFF, K.encodeTag(0, -75)).ref, -75);
+  assert.equal(K.encodeTag(0x1A2B).length, 5, "sans référence : trame de 5 octets, comme avant");
+  assert.equal(K.decode(0xFFFF, K.encodeTag(0x1A2B)).ref, undefined);
+  // un octet de plus après la référence (version de firmware à venir) ne gêne pas
+  assert.equal(K.decode(0xFFFF, K.encodeTag(0, -67).concat([3])).ref, -67);
+});
+
 test("trames étrangères rejetées", () => {
   assert.equal(K.decode(0x0059, K.encodeTag(1)), null);            // autre company ID
   assert.equal(K.decode(0xFFFF, [0x41, 0x42, 0x02, 0, 0]), null);    // mauvais préfixe
@@ -216,6 +226,30 @@ test("périmètre réglable, persisté, valeur inconnue → défaut", () => {
   assert.equal(K.createBracelet(OWN, { perimeter: "x" }).toJSON().perimeter, C.PERIMETER_M);
 });
 
+test("deux types de balise à la même distance : chacune estimée avec sa propre référence", () => {
+  const b = bracelet([TAG_A, TAG_B, TAG_C], { perimeter: 5 });
+  let t = 0;
+  for (let i = 0; i < 40; i++, t += 100) {
+    b.onTagFrame(TAG_A, -75, { type: C.TYPE_TAG, owner: OWN, ref: -75 }, t);   // Puck.js à 1 m
+    b.onTagFrame(TAG_B, -67, { type: C.TYPE_TAG, owner: OWN, ref: -67 }, t);   // XIAO à 1 m
+    b.onTagFrame(TAG_C, -75, { type: C.TYPE_TAG, owner: OWN }, t);             // balise sans référence, reçue à -75
+  }
+  const d = Object.fromEntries(b.list(t).map((x) => [x.addr, x.dist]));
+  assert.ok(Math.abs(d[TAG_A] - 1) < 1e-9 && Math.abs(d[TAG_B] - 1) < 1e-9 && Math.abs(d[TAG_C] - 1) < 1e-9, JSON.stringify(d));
+});
+
+test("un XIAO reçu à -75 dBm est plus loin qu'un Puck.js reçu à -75 dBm", () => {
+  const b = bracelet([TAG_A, TAG_B], { perimeter: 5 });
+  let t = 0;
+  for (let i = 0; i < 40; i++, t += 100) {
+    b.onTagFrame(TAG_A, -75, { type: C.TYPE_TAG, owner: OWN, ref: -75 }, t);
+    b.onTagFrame(TAG_B, -75, { type: C.TYPE_TAG, owner: OWN, ref: -67 }, t);
+  }
+  const l = b.list(t);
+  assert.equal(l[0].addr, TAG_A);
+  assert.ok(Math.abs(l[1].dist - Math.pow(10, 8 / 14)) < 1e-6, String(l[1].dist));   // 8 dB d'écart → ×3,7
+});
+
 test("affichage : balises non appairées listées après les appairées, la plus proche d'abord, avec distance et signal", () => {
   const b = bracelet([TAG_A], { perimeter: 5 });
   let t = 0;
@@ -331,6 +365,15 @@ test("contact rompu à 2 s → délai remis à zéro", () => {
   contact(b, TAG_A, 2200, 5000);
   assert.equal(count(b, "pairRequest"), 0);
   b.onTagFrame(TAG_A, -30, tagFrame(0), 5200);
+  assert.equal(count(b, "pairRequest"), 1);
+});
+
+test("seuil de contact commun aux deux cartes : la puissance de référence ne le déplace pas", () => {
+  const xiao = (rssi) => ({ type: C.TYPE_TAG, owner: 0, ref: -67 });
+  const b = bracelet([]);
+  for (let t = 0; t <= 4000; t += 100) b.onTagFrame(TAG_A, C.PAIRING_RSSI - 1, xiao(), t);   // juste sous le seuil
+  assert.equal(count(b, "pairRequest"), 0);
+  for (let t = 5000; t <= 8000; t += 100) b.onTagFrame(TAG_A, C.PAIRING_RSSI, xiao(), t);     // au seuil
   assert.equal(count(b, "pairRequest"), 1);
 });
 
@@ -615,6 +658,12 @@ test("durée bornée à 30 s ; renouvellement ; commande d'arrêt", () => {
   assert.equal(t.isRinging(20000), true);
   assert.equal(t.onCommand(K.encodeStop(), FAR, 20000), "ok");
   assert.equal(t.isRinging(20000), false);
+});
+
+test("seuil de contact côté balise propre à la carte", () => {
+  const t = K.createTag(0, () => {}, -60);
+  assert.equal(t.onCommand(K.encodePair(OWN), -65, 0), "refused");
+  assert.equal(t.onCommand(K.encodePair(OWN), -58, 0), "ok");
 });
 
 test("fin de connexion → silence", () => {

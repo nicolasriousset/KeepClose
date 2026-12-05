@@ -15,14 +15,14 @@ Les relevés du 2026-12-05 (`firmware/VALIDATION.md`) montrent qu'un XIAO nRF528
   | Piézo | entre D1 et D2 | entre D1 et D0 |
   | Fréquence du piézo | 4 kHz | 2,9 kHz (disque de 3 cm, valeur provisoire) |
   | Bouton | bouton intégré | bouton externe sur D2, relié à la masse |
-  | LEDs | allumées à l'état haut | à vérifier sur la carte |
+  | LEDs | allumées en écrivant 1 | allumées en écrivant 1 (Espruino inverse ces broches) |
   | Alimentation | pile CR2032 | batterie LiPo rechargeable par USB |
   | Niveau d'énergie | fourni par Espruino | calculé à partir de la tension de la batterie |
 
   Les broches du XIAO ont été relevées sur le montage le 2026-12-05 : la carte numérote ses plots à partir de D0.
 - **Correction de l'arrêt du son** : pour faire taire le piézo, le firmware écrivait un zéro sur la broche. Sur le XIAO, cela ne coupe pas le signal ; il faut reconfigurer la broche en sortie. Le Puck.js utilise la même famille de puce : la correction s'applique aux deux cartes.
 - **Calibration par balise** : chaque balise publie dans sa trame sa puissance de référence à 1 m (-75 dBm pour le Puck, -67 dBm pour le XIAO, d'après les relevés). Le bracelet s'en sert pour estimer la distance. Sans cet octet, il utilise la valeur du Puck : les balises déjà en service restent compatibles.
-- **Seuil de contact adapté** : le seuil qui reconnaît une balise « au contact » pour l'appairage est dérivé de cette puissance de référence, au lieu d'être une valeur fixe valable pour le seul Puck.
+- **Seuil de contact inchangé** : il était prévu de le dériver de la puissance de référence. La mesure du 2026-12-05 montre que le XIAO collé à la montre atteint le seuil actuel, et qu'une règle dérivée l'aurait empêché de s'appairer. Le seuil reste commun aux deux cartes.
 - **Procédure d'installation du XIAO** : installation d'Espruino par copie d'un fichier UF2, puis envoi du firmware balise ; retour possible au firmware Arduino.
 - **Résultats de l'essai Espruino sur XIAO** consignés dans `firmware/VALIDATION.md`.
 

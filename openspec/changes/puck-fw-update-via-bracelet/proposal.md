@@ -7,7 +7,7 @@ Aujourd'hui, mettre à jour le firmware d'une balise Puck.js exige un ordinateur
 ## What Changes
 
 - **Firmware balise embarqué dans l'app montre** : `build.js` produit le firmware balise sous forme de fichier de l'app Bangle, avec son numéro de version. Une mise à jour de l'app par l'App Loader apporte donc aussi la nouvelle version des balises.
-- **Version publiée par la balise** : la trame balise (type 0x02) gagne un 6ᵉ octet, la version du firmware. Une trame sans cet octet vaut version 0, ce qui couvre les balises actuelles. Le changement reste compatible : un bracelet d'avant ce change ignore l'octet supplémentaire.
+- **Version publiée par la balise** : la trame balise (type 0x02) gagne un 7ᵉ octet, la version du firmware, après la puissance de référence ajoutée par le change `xiao-tag-port`. Une trame sans cet octet vaut version 0, ce qui couvre les balises actuelles. Le changement reste compatible : un bracelet d'avant ce change ignore l'octet supplémentaire.
 - **Déclenchement au contact (option C)** : quand une balise est tenue au contact de la montre pendant le délai d'appairage, la montre lui transfère son firmware si la version de la balise est plus ancienne que la version embarquée. Cela vaut pour un premier appairage comme pour un réappairage volontaire d'une balise déjà appairée. Il n'y a jamais de mise à jour en arrière-plan ni de retour à une version antérieure.
 - **Transfert sûr** : connexion BLE ponctuelle de la montre vers la balise, puis écriture dans un fichier temporaire, contrôle d'intégrité, et seulement ensuite remplacement du firmware et redémarrage. En cas d'échec, l'ancien firmware reste en place. Le bracelet propriétaire mémorisé par la balise est conservé.
 - **Retours pendant la mise à jour** :

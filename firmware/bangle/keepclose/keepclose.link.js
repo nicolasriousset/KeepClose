@@ -28,7 +28,9 @@
 
   var pairQueue = [];    // adresses à appairer
   var wantRing = null;   // balise à faire sonner, ou null
-  var op = null;         // opération en cours : { kind, addr, gatt, chr, on, stopping, done, result }
+  // Opération en cours : { kind, addr, gatt, svc, chr, step, up, stopping, done, result }
+  // `up` : sonnerie établie. Ne pas nommer ce champ `on` : sous Espruino, tout objet a déjà une méthode on().
+  var op = null;
   var connecting = false; // NRF.connect en attente : rien d'autre ne peut démarrer
   var holdUntil = 0, timeoutTimer, renewTimer, pumpTimer;
 
@@ -98,7 +100,7 @@
       if (!accepted) return end(o, false);
       // Sonnerie établie : connexion gardée, commande renouvelée avant son expiration
       if (timeoutTimer) { clearTimeout(timeoutTimer); timeoutTimer = undefined; }
-      o.on = true;
+      o.up = true;
       rescan();   // la connexion a pu arrêter le scan : le reprendre maintenant que les échanges sont terminés
       renewTimer = setInterval(function () {
         o.chr.writeValue(KCC.encodeRing(hooks.ownCrc, C.RING_CMD_S)).catch(function () { end(o, false); });
@@ -116,7 +118,7 @@
   // Arrêt volontaire d'une sonnerie : commande d'arrêt si possible, puis déconnexion
   function stop(o) {
     o.stopping = true;
-    if (!o.on) return end(o, false);   // encore en connexion : abandon silencieux
+    if (!o.up) return end(o, false);   // encore en connexion : abandon silencieux
     o.chr.writeValue(KCC.encodeStop()).then(function () { end(o, false); }, function () { end(o, false); });
   }
 
@@ -149,7 +151,7 @@
     busy: function () { return !!op || connecting; },
     // État lisible, pour le diagnostic
     state: function () {
-      if (op) return tag(op) + " " + op.step + (op.on ? " (etablie)" : "");
+      if (op) return tag(op) + " " + op.step + (op.up ? " (etablie)" : "");
       return connecting ? "tentative en attente" : "libre";
     }
   };

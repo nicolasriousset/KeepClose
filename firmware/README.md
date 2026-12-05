@@ -5,8 +5,8 @@
 | `common/kccommon.js` | Logique partagée, pure et testable : protocole BLE, CRC, distance, appairage, N.I.C.O., Ti Poucet, état de la balise |
 | `common/test/` | Tests unitaires Node de `kccommon` |
 | `bangle/keepclose/` | App bracelet Bangle.js 2 (`boot`, `link`, `wid`, `app`, `settings`, `metadata.json`) — voir [bangle/README.md](bangle/README.md) |
-| `puck/kc-tag.js` | Source du firmware balise Puck.js — voir [puck/README.md](puck/README.md) |
-| `puck/dist/kc-tag.js` | Firmware balise **à envoyer** au Puck (généré) |
+| `puck/kc-tag.js` | Source du firmware balise, pour Puck.js et XIAO nRF52840 — voir [puck/README.md](puck/README.md) et [xiao/README.md](xiao/README.md) |
+| `puck/dist/kc-tag.js` | Firmware balise **à envoyer** (généré), le même fichier pour les deux cartes |
 | `tools/` | Build, simulation, émulation, et `xiao-range-test/` (sketch Arduino de test de portée pour XIAO nRF52840) |
 | `VALIDATION.md` | Relevés et observations faits sur le vrai matériel |
 
@@ -52,9 +52,9 @@ Les fichiers générés sont commités et le build est déterministe : relancer 
 
 | Émetteur | Octets |
 |---|---|
-| Balise | `4B 43 02` · CRC du bracelet propriétaire (2, LE) |
+| Balise | `4B 43 02` · CRC du bracelet propriétaire (2, LE) · puissance de référence à 1 m (1 octet signé, dBm) |
 
-Le CRC est un CRC16-CCITT des 6 octets de l'adresse BLE, dans l'ordre d'affichage. La valeur 0 signifie « aucun ». La balise ne scanne jamais et continue d'émettre sa trame pendant une connexion.
+Le CRC est un CRC16-CCITT des 6 octets de l'adresse BLE, dans l'ordre d'affichage. La valeur 0 signifie « aucun ». La puissance de référence est le signal que la montre reçoit de cette balise à 1 m : -75 dBm pour un Puck.js, -67 dBm pour un XIAO. La montre s'en sert pour estimer la distance ; une trame sans cet octet est acceptée et prend la valeur du Puck.js. La balise ne scanne jamais et continue d'émettre sa trame pendant une connexion.
 
 **Le bracelet commande par connexion.** Il se connecte à la balise et écrit sur la caractéristique de commande du service KeepClose (`4b430001-6b65-6570-636c-6f7365000000`) :
 

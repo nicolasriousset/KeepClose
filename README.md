@@ -11,6 +11,9 @@ Cas d'usage principal : alerter si la canne blanche sort du périmètre.
 |---|---|---|
 | Bracelet | [Bangle.js 2](https://www.espruino.com/Bangle.js2) : montre avec écran, vibreur, bouton, tactile, batterie rechargeable | aucun |
 | Balise (sur la canne, un objet, un repère de chemin…) | [Puck.js](https://www.espruino.com/Puck.js) : boîtier avec LEDs RGB, bouton, pile CR2032 | buzzer **piézo passif** entre `D1` et `D2` |
+| Balise, variante à plus longue portée | [Seeed XIAO nRF52840](https://wiki.seeedstudio.com/XIAO_BLE/) : carte nue, batterie LiPo rechargeable | piézo entre `D0` et `D1`, bouton entre `D2` et la masse, boîtier à prévoir |
+
+Les deux types de balise utilisent le même firmware et peuvent être appairés au même bracelet. Le XIAO est reçu environ 7,5 dB plus fort que le Puck.js (voir [`firmware/VALIDATION.md`](firmware/VALIDATION.md)) ; son installation est décrite dans [`firmware/xiao/README.md`](firmware/xiao/README.md).
 
 Les deux appareils tournent sous [Espruino](https://www.espruino.com/) (JavaScript).
 
@@ -55,8 +58,9 @@ firmware/
 │   └── test/                # tests unitaires Node
 ├── bangle/keepclose/        # app Bangle.js 2 : boot (surveillance), link (connexions), widget, app, réglages
 ├── puck/
-│   ├── kc-tag.js            # source du firmware balise
-│   └── dist/kc-tag.js       # firmware balise à envoyer (généré)
+│   ├── kc-tag.js            # source du firmware balise (Puck.js et XIAO nRF52840)
+│   └── dist/kc-tag.js       # firmware balise à envoyer (généré), le même pour les deux cartes
+├── xiao/README.md           # installation de la balise sur XIAO nRF52840
 └── tools/
     ├── build.js             # génère les fichiers installables
     ├── simulate-bangle.js   # simulation du code boot Bangle sous Node

@@ -76,8 +76,12 @@ exports.crc16 = crc16;
 function u16le(v) { return [v & 0xFF, (v >> 8) & 0xFF]; }
 
 // Balise : [K C 0x02 | ownerCrc(2 LE)]
-exports.encodeTag = function (ownerCrc) {
-  return [C.MAGIC0, C.MAGIC1, C.TYPE_TAG].concat(u16le(ownerCrc || 0));
+// refPower (facultatif) : puissance de référence de la balise à 1 m, en dBm, sur un octet signé.
+// Chaque carte a la sienne (Puck.js à +4 dBm : -75 ; XIAO à +8 dBm : -67) ; le bracelet s'en sert pour la distance.
+exports.encodeTag = function (ownerCrc, refPower) {
+  var d = [C.MAGIC0, C.MAGIC1, C.TYPE_TAG].concat(u16le(ownerCrc || 0));
+  if (refPower !== undefined) d.push(refPower & 0xFF);
+  return d;
 };
 
 // @bracelet-only-begin — sections retirées du firmware balise par build.js
@@ -87,8 +91,12 @@ exports.decode = function (manufacturer, data) {
   if (typeof ArrayBuffer !== "undefined" && data instanceof ArrayBuffer) data = new Uint8Array(data);
   if (data.length < 3 || data[0] !== C.MAGIC0 || data[1] !== C.MAGIC1) return null;
   var type = data[2];
-  if (type === C.TYPE_TAG && data.length >= 5)
-    return { type: type, owner: data[3] | (data[4] << 8) };
+  if (type === C.TYPE_TAG && data.length >= 5) {
+    var f = { type: type, owner: data[3] | (data[4] << 8) };
+    // ref : puissance de référence publiée par la balise (octet signé) ; champ absent si la trame ne la porte pas
+    if (data.length >= 6) f.ref = data[5] > 127 ? data[5] - 256 : data[5];
+    return f;
+  }
   return null;
 };
 
@@ -108,8 +116,9 @@ exports.ema = function (prev, rssi) {
   return prev === null || prev === undefined ? rssi : C.EMA_ALPHA * rssi + (1 - C.EMA_ALPHA) * prev;
 };
 
-exports.distance = function (rssi) {
-  return Math.pow(10, (C.P1M - rssi) / (10 * C.PATH_LOSS_N));
+// ref : puissance de référence de la balise à 1 m ; à défaut, celle du Puck.js (C.P1M)
+exports.distance = function (rssi, ref) {
+  return Math.pow(10, ((ref === undefined ? C.P1M : ref) - rssi) / (10 * C.PATH_LOSS_N));
 };
 
 // ── Bracelet ─────────────────────────────────────────────────────────────────
@@ -169,7 +178,8 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     //         qui était hors de portée quand l'utilisateur l'a fait taire.
     if (!b) b = s.beacons[addr] = { addr: addr, crc: crc16(addr), rssi: null, ema: null,
                                     dist: null, lastSeen: null, pairStart: null, pairPending: false,
-                                    seen: [], since: null, out: !!s.snoozed[addr] };
+                                    seen: [], since: null, out: !!s.snoozed[addr],
+                                    ref: C.P1M };   // puissance de référence, mise à jour par les trames
     return b;
   }
 
@@ -259,7 +269,8 @@ exports.createBracelet = function (ownCrc, saved, emit) {
       // Toute balise reçue est mesurée, appairée ou non : l'app affiche aussi les balises non appairées,
       // et une balise tout juste appairée a déjà une mesure (pas d'alerte parasite à la confirmation).
       b.ema = exports.ema(b.ema, rssi);
-      b.dist = exports.distance(b.ema);
+      if (frame.ref !== undefined) b.ref = frame.ref;
+      b.dist = exports.distance(b.ema, b.ref);
     },
 
     // La balise a accepté la commande d'appairage
@@ -451,9 +462,12 @@ exports.createBracelet = function (ownCrc, saved, emit) {
  * qu'un bracelet connecté écrit sur CMD_UUID.
  *   ownerCrc : bracelet propriétaire persistant (0 = non appairée)
  *   emit     : function(event, data) — "adopted" (persister + LED verte 1 s)
+ *   pairingRssi : seuil de contact côté balise (facultatif, C.TAG_PAIRING_RSSI par défaut)
  */
-exports.createTag = function (ownerCrc, emit) {
+exports.createTag = function (ownerCrc, emit, pairingRssi) {
   emit = emit || function () {};
+  // Seuil « au contact » mesuré par la balise sur la connexion : propre à chaque carte
+  if (pairingRssi === undefined) pairingRssi = C.TAG_PAIRING_RSSI;
   var t = { owner: ownerCrc || 0, ringUntil: 0, acked: false };
 
   var self = {
@@ -476,7 +490,7 @@ exports.createTag = function (ownerCrc, emit) {
       }
       if (cmd === C.CMD_PAIR) {
         // On n'adopte qu'un bracelet que l'on mesure soi-même au contact
-        if (!crc || rssi === null || rssi === undefined || rssi < C.TAG_PAIRING_RSSI) return "refused";
+        if (!crc || rssi === null || rssi === undefined || rssi < pairingRssi) return "refused";
         t.owner = crc;
         t.ringUntil = 0;
         emit("adopted", crc);

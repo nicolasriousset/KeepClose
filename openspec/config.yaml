@@ -8,18 +8,22 @@ context: |
   Projet : KeepClose — détection de proximité BLE pour personnes malvoyantes
   (alerte si la canne blanche sort du périmètre).
   Matériel : bracelet Bangle.js 2 (montre, vibreur, écran tactile, 1 bouton réservé au système en arrière-plan)
-  + balises Puck.js (LEDs RGB actives à l'état haut, bouton, pile CR2032, piézo passif externe D1/D2).
+  + balises Puck.js (LEDs RGB actives à l'état haut, bouton, pile CR2032, piézo passif externe D1/D2)
+  ou Seeed XIAO nRF52840 sous Espruino (carte non officielle, +8 dBm, batterie LiPo, piézo D0/D1, bouton D2 à la masse ;
+  attention : BTN y désigne D1). Un seul firmware balise pour les deux cartes (table HW dans kc-tag.js).
   Firmware Espruino (JavaScript) : logique pure partagée firmware/common/kccommon.js (tests Node),
   app Bangle firmware/bangle/keepclose/ (boot/wid/app/settings), balise firmware/puck/kc-tag.js,
   fichiers générés par firmware/tools/build.js (commités, build déterministe).
   Modes : N.I.C.O. (alerte de sortie de périmètre) et Ti Poucet (guidage de balise en balise), choisis dans les réglages.
-  Protocole : seule la balise émet (manufacturer data 0xFFFF + "KC" + 0x02 + CRC16 du propriétaire) et elle ne
+  Protocole : seule la balise émet (manufacturer data 0xFFFF + "KC" + 0x02 + CRC16 du propriétaire + puissance de
+  référence à 1 m sur un octet signé, facultative) et elle ne
   scanne jamais ; le bracelet scanne, et se connecte à la balise (service de commande, module keepclose.link.js,
   une connexion à la fois) pour l'appairer ou la faire sonner. La sonnerie dure le temps de la connexion.
   build.js retire du firmware balise les sections « @bracelet-only » de kccommon.js.
   Contraintes : autonomie (CR2032 côté balise), retours haptiques/sonores simples (utilisateurs malvoyants),
   code compatible Espruino (pas de Map/Set, for...of, classes ; aucun appel bloquant ; pas de hoisting
-  global : déclarer avant usage ; clearInterval/clearTimeout(undefined) efface TOUS les timers).
+  global : déclarer avant usage ; clearInterval/clearTimeout(undefined) efface TOUS les timers ; tout objet a déjà
+  une méthode on(), ne jamais nommer un champ `on` ; pour arrêter un analogWrite, pinMode(broche, "output") puis écrire 0).
   Vérification sans matériel : firmware/tools/emulate-bangle.js et emulate-puck.js (interpréteur Espruino réel).
   Ancien firmware Arduino XIAO nRF52840 archivé dans legacy/xiao-firmware/ (incompatible).
   Documentation utilisateur/technique : README.md, doc/. Planification BMad : _bmad-output/.

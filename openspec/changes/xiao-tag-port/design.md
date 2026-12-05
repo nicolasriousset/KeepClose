@@ -52,7 +52,7 @@ Contrainte : Espruino sur XIAO est une carte maintenue par la communauté. Seule
 | `piezo` | `D1`, avec `D2` à 0 | `D1`, avec `D0` à 0 |
 | `piezoFreq` | 4000 | 2900 (provisoire) |
 | `button` | `BTN`, front montant | `D2`, tirage interne, front descendant |
-| `ledOn` | 1 | selon le spike S1 |
+| `ledOn` | 1 | 1 (Espruino inverse ces broches) |
 | `battery()` | `E.getBattery()` | tension → pourcentage (D3) |
 | `tagPairingRssi` | `C.TAG_PAIRING_RSSI` | selon le spike S3 |
 
@@ -78,7 +78,9 @@ Ordre des octets avec le change `puck-fw-update-via-bracelet`, qui prévoyait la
 
 La mesure n'a lieu qu'à la demande (appui sur le bouton, `kcStatus()`), jamais périodiquement.
 
-### D4 — Seuil de contact dérivé de la puissance de référence
+### D4 — Seuil de contact : inchangé (décision du 2026-12-05)
+**Décision après le spike S3** : le seuil de contact de la montre reste la constante `C.PAIRING_RSSI` (-38 dBm), commune aux deux cartes. Au contact, le signal dépend surtout de la position des antennes l'une contre l'autre, pas de la puissance de référence à 1 m : le XIAO, pourtant 8 dB plus fort à distance, atteint tout juste ce seuil. Le texte ci-dessous décrit la règle envisagée au départ, abandonnée.
+
 Côté bracelet, le contact est reconnu quand `rssi >= b.ref + C.CONTACT_GAIN_DB`. Avec `CONTACT_GAIN_DB = 37`, le Puck garde exactement son seuil actuel (-75 + 37 = -38 dBm). Pour le XIAO, cela donne -30 dBm.
 
 Cette valeur n'est pas acquise : le 2026-12-05, le XIAO a été lu à -48 dBm « très proche » de la montre, sans que le vrai contact ait été mesuré. Le spike S3 relève le signal brut du XIAO collé à la montre, dans plusieurs orientations.
@@ -109,8 +111,10 @@ Côté balise, le seuil `tagPairingRssi`, mesuré par la balise sur la connexion
 - **Arrêt du son** : `digitalWrite(D1, 0)`, `analogWrite(D1, 0)` et `D1.reset()` laissent la broche en mode `af_output` et le son continue. Seul `pinMode(D1, "output")` suivi de `digitalWrite(D1, 0)` l'arrête, ce que l'utilisateur a confirmé à l'oreille. `kc-tag.js` fait aujourd'hui `digitalWrite(PIEZO_A, 0)` : sur le XIAO, la sonnerie ne s'arrêterait pas. À vérifier aussi sur le Puck.js, dont le piézo n'a pas encore été branché pendant les essais.
 - **Fréquence** : sur un disque céramique nu de 3 cm posé à plat, le plus fort est à 2 500 Hz, avec une vibration désagréable ; 2 900 Hz est fort et plus net. 2 900 Hz est retenu provisoirement ; à refaire avec le disque collé dans son boîtier.
 - **Batterie** (S2, non conclu) : `analogRead(D32)` reste à pleine échelle, que `D14` soit à 0 ou non. Avec la résistance de tirage interne vers la masse, la broche descend à 0,04, ce qui indique une source très faible. Le convertisseur fonctionne (vérifié sur `D3`). Il reste à savoir si une batterie était branchée, et à refaire la mesure sur batterie, USB débranché, avec un multimètre.
-- **Sens des LEDs** (S1, non conclu) : une première séquence a donné « rouge, orange, blanc, bleu », ce qui ne correspond ni à des LEDs allumées à 0 ni à des LEDs allumées à 1. À refaire avec une séquence repérée.
-- **Signal au contact** (S3) et **consommation** (S4) : non mesurés.
+- **Sens des LEDs** (S1, conclu par mesure électrique) : broches configurées en entrée, elles lisent 1 ; avec la résistance de tirage interne vers la masse, elles lisent 0 ; la broche de la LED verte est à 2,37 V. Les LEDs sont donc reliées au 3,3 V. **Mais Espruino inverse lui-même ces broches sur cette carte** : pour le programme, une LED s'allume quand on écrit 1 (`ledOn = 1`), comme sur le Puck.js. La première observation visuelle (« rouge, orange, blanc, bleu ») correspondait exactement à ce comportement. Le firmware installé avec `ledOn = 0` laissait les trois LEDs allumées en permanence (blanc), ce que l'utilisateur a constaté : la mesure électrique ne suffisait pas, il fallait l'observation.
+- **Signal au contact** (S3, conclu) : XIAO collé à la montre, la montre a reconnu le contact avec son seuil actuel de -38 dBm et s'est connectée 3 fois. Pendant ces connexions, le XIAO a mesuré le signal de la montre : 40 valeurs entre -38 et -52 dBm, médiane -41 dBm. **Décision** : le seuil de contact de la montre reste une constante commune aux deux cartes (-38 dBm) ; la règle dérivée de la puissance de référence est abandonnée, car elle aurait exigé -30 dBm du XIAO. Côté balise, le seuil de -50 dBm convient aux deux cartes.
+- **Batterie** (S2, toujours non conclu) : batterie branchée, `analogRead(D32)` reste à pleine échelle avec `D14` à 0, et aucune broche de `D3` à `D31`, tirée vers la masse, ne fait baisser la lecture. La mesure de batterie n'est pas exploitable en l'état sur cette carte sous Espruino.
+- **Consommation** (S4) : non mesurée.
 
 ## Risks / Trade-offs
 

@@ -30,7 +30,8 @@ Voir `proposal.md` pour la motivation. État actuel du code qui conditionne l'ap
 
 ### D1 — La version est une constante du firmware balise, publiée dans la trame
 - `kc-tag.js` déclare `var FW_VERSION = <n>;`, un entier de 1 à 255. Le firmware actuel, qui ne publie rien, vaut 0.
-- `encodeTag(owner, version)` ajoute l'octet de version, et `decode` renvoie `version: data[5]`, ou 0 si l'octet est absent.
+- `encodeTag(owner, refPower, version)` ajoute l'octet de version après la puissance de référence (change `xiao-tag-port`), et `decode` renvoie `version: data[6]`, ou 0 si l'octet est absent.
+- Le firmware balise est le même pour le Puck.js et le XIAO nRF52840 : la mise à jour par la montre doit donc valoir pour les deux cartes. Sur le XIAO, le code de démarrage est aussi dans `.bootcde` ; ce point reste à vérifier par le spike S2, sur chaque carte.
 - `createBracelet` garde `b.fwVersion` par balise.
 
 *Alternative écartée* : une version lue par GATT. Elle imposerait une connexion à chaque contrôle.

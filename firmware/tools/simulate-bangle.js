@@ -24,8 +24,9 @@ const sim = {
 // ── Fausses balises ──────────────────────────────────────────────────────────
 const CONTACT = C.TAG_PAIRING_RSSI + 5, FAR = C.TAG_PAIRING_RSSI - 25;
 const tags = {};
-function addTag(addr) {
-  return (tags[addr] = { addr, tag: K.createTag(0), rssi: FAR, reachable: true, gatt: null, writes: [], connects: 0 });
+// ref : puissance de référence publiée par la balise (undefined : balise d'avant, sans cet octet)
+function addTag(addr, ref) {
+  return (tags[addr] = { addr, ref, tag: K.createTag(0), rssi: FAR, reachable: true, gatt: null, writes: [], connects: 0 });
 }
 // Perte de liaison vue des deux côtés
 function drop(t) {
@@ -101,14 +102,14 @@ async function run(ms) {
   now = end;
   await flush();
 }
-const rssiAt = (d) => C.P1M - 10 * C.PATH_LOSS_N * Math.log10(d);
+const rssiAt = (d, ref) => (ref === undefined ? C.P1M : ref) - 10 * C.PATH_LOSS_N * Math.log10(d);
 // Pendant `ms`, chaque balise de `where` ({adresse: distance en m | "contact"}) émet sa trame toutes les 100 ms
 async function at(where, ms) {
   for (let t = 0; t < ms; t += 100) {
     for (const addr in where) {
       const tg = tags[addr], d = where[addr];
       tg.rssi = d === "contact" ? CONTACT : FAR;   // signal vu par la balise sur une connexion
-      scanCb({ id: addr, rssi: d === "contact" ? -30 : rssiAt(d), manufacturer: 0xFFFF, manufacturerData: K.encodeTag(tg.tag.state.owner) });
+      scanCb({ id: addr, rssi: d === "contact" ? -30 : rssiAt(d, tg.ref), manufacturer: 0xFFFF, manufacturerData: K.encodeTag(tg.tag.state.owner, tg.ref) });
     }
     await run(100);
   }
@@ -154,14 +155,17 @@ const count = (t, cmd) => t.writes.filter((c) => c === cmd).length;
   await at({ [A]: 8 }, 3000);
 
   assert.equal(typeof btn, "function", "bouton surveillé par le code boot");
+  assert.equal(typeof ctx._lock, "function", "déverrouillage surveillé par le code boot");
+  ctx._lock(false, "touch"); ctx._lock(true); ctx._lock(false, "timeout");
+  assert.equal(KC.core.nextAction(now), "snoozed", "un déverrouillage autre que par le bouton ne déclenche rien");
   assert.equal(KC.core.nextAction(now), "snoozed", "les vibrations seules ne déclenchent aucune action");
   KC.appOpen = true; press();
   assert.equal(KC.core.nextAction(now), "snoozed", "app ouverte : le code boot ne double pas l'action");
   KC.appOpen = false;
 
-  press();
+  ctx._lock(false, "button");   // montre verrouillée : l'appui qui la déverrouille met aussi l'alerte en sourdine
   await run(1500); buzz = []; await run(3000);
-  assert.equal(buzz.length, 0, "silence après snooze");
+  assert.equal(buzz.length, 0, "silence après snooze, dès le premier appui sur une montre verrouillée");
   await run(1000);
   assert.deepEqual(JSON.parse(JSON.stringify(store["keepclose.json"])).snoozed, [A]);
 
@@ -242,5 +246,19 @@ const count = (t, cmd) => t.writes.filter((c) => c === cmd).length;
   assert.equal(KC.status(), "off");
   assert.ok(!ringing(b) && !linked(b), "désactivé : connexion fermée, balise silencieuse");
   assert.equal(advCalls, 0, "le bracelet n'émet aucune trame KeepClose");
+
+  // ── Balises mélangées : un Puck.js d'avant (sans référence) et un XIAO (référence -67 dBm) ──
+  KC.setEnabled(true);
+  KC.setMode("nico");
+  const X = "aa:bb:cc:dd:ee:03 random";
+  const x = addTag(X, -67);
+  await at({ [A]: 3, [B]: 3, [X]: "contact" }, 6000);
+  assert.equal(KC.core.isPaired(X), true, "XIAO appairé au contact");
+  await at({ [A]: 3, [B]: 3, [X]: 3 }, 12000);
+  const dist = Object.fromEntries(KC.list().map((l) => [l.addr, l.dist]));
+  assert.ok(Math.abs(dist[A] - 3) < 0.3 && Math.abs(dist[X] - 3) < 0.3,
+    "Puck.js et XIAO à 3 m affichés à 3 m chacun : " + JSON.stringify(dist));
+  assert.ok(rssiAt(3, -67) - rssiAt(3) === 8, "le XIAO est pourtant reçu 8 dB plus fort");
+  assert.equal(x.tag.state.owner, OWN);
   console.log("simulation Bangle : OK");
 })().catch((e) => { console.error(e); process.exit(1); });

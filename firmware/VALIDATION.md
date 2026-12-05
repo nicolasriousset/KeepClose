@@ -2,6 +2,43 @@
 
 Relevés et observations faits sur le vrai matériel (Bangle.js 2, Puck.js, XIAO nRF52840). Chaque entrée donne la date, les conditions et la version de l'app, pour pouvoir refaire la mesure.
 
+## 2026-12-05 — Espruino sur XIAO nRF52840
+
+### Installation
+
+- Fichier `espruino_2v29.586_xiaoble.uf2` (compilations automatiques d'Espruino), copié sur le lecteur `XIAO-SENSE` après un double appui sur RST. Le lecteur disparaît avant la fin de la copie, avec un message d'erreur de Windows : la carte a pourtant bien redémarré sous Espruino.
+- La carte répond `process.env.BOARD = "XIAOBLE"`, version `2v29.586`, 14 000 variables. Windows la voit comme un port série USB.
+- Ce n'est pas une carte officiellement prise en charge par Espruino.
+
+### Fonctions vérifiées par le port série
+
+| Fonction | Résultat |
+|---|---|
+| `NRF.setTxPower(8)`, `NRF.setAdvertising` avec *manufacturer data* | sans erreur ; la montre reçoit la trame (-48 dBm au plus près) |
+| `Storage` : écriture et relecture d'un fichier | oui, 2 Mo libres |
+| `NRF.setServices` avec le service de commande, UART conservé | déclaré sans erreur |
+| `NRF.setRSSIHandler`, événements `connect` / `disconnect` | disponibles |
+| `analogWrite` sur `D1`, `digitalPulse` sur `LED1` | sans erreur |
+| `E.getBattery` | **absent** |
+
+### Relevés sur le montage
+
+- **Broches** : `D0` à `D3` d'Espruino sont les plots D0 à D3 de la carte. `LED1`, `LED2`, `LED3` sont les LEDs rouge, verte et bleue. `BTN` désigne `D1`.
+- **Bouton** : sur `D2`, relié à la masse. Tous les plots étaient écoutés : `D2` a compté 5 appuis et 5 relâchements pour 5 appuis, les autres aucun.
+- **Piézo** (disque céramique nu de 3 cm) : entre `D0` et `D1`. Son audible avec `D0` à 0 et un signal sur `D1`.
+- **Arrêt du son** : écrire 0 sur la broche ne coupe pas le signal ; il faut la reconfigurer en sortie (`pinMode`), ce qui a été confirmé à l'oreille.
+- **Fréquence** : sur 2 000 à 5 000 Hz, le plus fort est à 2 500 Hz, avec une vibration désagréable du disque posé à plat ; 2 900 Hz est fort et plus net.
+
+### Sens des LEDs, signal au contact
+
+- **LEDs** : broches en entrée, elles lisent 1 ; tirées vers la masse en interne, 0 ; la broche de la LED verte est à 2,37 V. Les LEDs sont reliées au 3,3 V. Mais Espruino inverse ces broches sur cette carte : pour le programme, une LED s'allume quand on écrit 1. Deux observations le confirment : la séquence de test a donné « rouge, orange, blanc, bleu » (magenta, jaune, blanc, cyan : deux LEDs allumées à chaque étape), et un firmware écrivant 1 pour éteindre laissait la LED blanche allumée en permanence.
+- **Contact** : XIAO collé à la montre (app 0.16), la montre a reconnu le contact à son seuil de -38 dBm et s'est connectée 3 fois. Signal de la montre mesuré par le XIAO pendant ces connexions : 40 valeurs de -38 à -52 dBm, médiane -41 dBm.
+
+### Non conclu
+
+- **Batterie** : batterie branchée, `analogRead(D32)` reste à pleine échelle avec `D14` à 0 ; aucune broche de `D3` à `D31`, tirée vers la masse, ne fait baisser la lecture. La mesure n'est pas exploitable en l'état.
+- **Consommation au repos** : non mesurée.
+
 ## 2026-12-05 — Portée comparée : Puck.js et XIAO nRF52840
 
 ### Conditions

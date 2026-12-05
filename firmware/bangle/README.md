@@ -34,6 +34,7 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
     - sinon, si l'alerte vibre, la mettre en sourdine jusqu'au retour de la balise ;
     - sinon, faire sonner la balise la plus proche (10 s maximum). La montre se connecte à la balise : la sonnerie démarre en quelques secondes, et l'app affiche « ... » puis « SON ».
   - **Ti Poucet** : mettre le guidage en pause, ou le reprendre (depuis l'app).
+  - Montre verrouillée : l'appui qui la déverrouille déclenche aussi l'action, un seul appui suffit.
   - Chaque action est confirmée par une vibration brève. Une vibration longue signale qu'il n'y a aucune balise à faire sonner, ou que la balise est injoignable (au bout de 8 s).
 - **App KeepClose** (lanceur) :
   - une ligne par balise détectée, avec son identifiant (les 4 derniers chiffres de son adresse), sa distance estimée et son signal lissé en dBm, par exemple `2a:8c 1.2m -60` :

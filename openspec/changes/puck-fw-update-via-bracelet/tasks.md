@@ -8,13 +8,13 @@
 
 ## 2. Logique partagée `kccommon`
 
-- [ ] 2.1 Ajouter la version de firmware aux trames balise : `encodeTag(owner, version)` sur 6 octets, `decode` renvoyant `version` (0 si l'octet est absent) ; les tests couvrent les scénarios « Version publiée » et « Balise d'avant ce changement » de la spec `ble-protocol`
+- [ ] 2.1 Ajouter la version de firmware aux trames balise : `encodeTag(owner, refPower, version)` sur 7 octets, `decode` renvoyant `version` (0 si l'octet est absent) ; les tests couvrent les scénarios « Version publiée » et « Balise d'avant ce changement » de la spec `ble-protocol`
 - [ ] 2.2 Suivre le contact pour toutes les balises et émettre `updateNeeded` (version inférieure, aucune mise à jour en cours, réarmement à la rupture du contact) ; les tests reprennent les scénarios de déclenchement de la spec `beacon-firmware-update` (premier appairage, réappairage, balise à jour, balise plus récente, balise à 2 m) et vérifient que l'appairage existant ne change pas
 - [ ] 2.3 Ajouter `startUpdate`, `endUpdate`, `isUpdating` et le délai de grâce de 30 s, avec exclusion de l'alerte vibrante et de la balise publiée en alerte ; les tests couvrent « Balise muette pendant sa mise à jour » et « Deux balises appairées »
 
 ## 3. Firmware balise et build
 
-- [ ] 3.1 Ajouter `var FW_VERSION = 1;` à `kc-tag.js` et le publier dans la trame ; vérifier avec `emulate-puck.js` que la trame fait 6 octets et se termine par `0x01`
+- [ ] 3.1 Ajouter `var FW_VERSION = 1;` à `kc-tag.js` et le publier dans la trame ; vérifier avec `emulate-puck.js`, dans les deux configurations de carte, que la trame fait 7 octets et se termine par `0x01`
 - [ ] 3.2 Étendre `build.js` : allègement prudent (lexeur qui préserve chaînes et regex) en `bangle/keepclose/kctagfw.js`, et manifeste `kctagfw.json` `{version, size, crc}` avec un CRC32 compatible `E.CRC32` ; vérifier la taille obtenue (objectif < 8 Ko) et que deux builds successifs ne produisent aucun diff
 - [ ] 3.3 Ajouter la garde de version à `build.js` (CRC modifié avec la même `FW_VERSION` → échec avec « incrémenter FW_VERSION ») ; vérifier qu'elle échoue en modifiant un commentaire de code exécutable puis passe après incrément
 - [ ] 3.4 Faire passer à `emulate-puck.js` l'ensemble de ses scénarios existants sur le firmware **allégé** `kctagfw.js`, en plus de `dist/kc-tag.js`
