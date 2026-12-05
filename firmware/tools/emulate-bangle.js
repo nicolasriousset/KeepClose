@@ -17,6 +17,8 @@ const K = require("../common/kccommon.js");
 const APP = path.resolve(__dirname, "../bangle/keepclose");
 const meta = JSON.parse(fs.readFileSync(path.join(APP, "metadata.json"), "utf8"));
 
+const FWV = JSON.parse(fs.readFileSync(path.join(APP, "kctagfw.json"), "utf8")).version;
+
 require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(async (emu) => {
   const { send, evalJSON, check, noErrors, sleep } = emu, screenshot = emu.screenshot;
   try {
@@ -26,12 +28,12 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
       if (s.evaluate) await send("require('Storage').write(" + JSON.stringify(s.name) + "," + fs.readFileSync(file, "utf8").trim() + ")");
       else await emu.upload(s.name, file);
     }
-    const files = await evalJSON('require("Storage").list(/keepclose|kccommon/)');
+    const files = await evalJSON('require("Storage").list(/keepclose|kccommon|kctag/)');
     check("fichiers installés : " + files.length + "/" + meta.storage.length, files.length === meta.storage.length, files);
 
     // ── Interception du matériel absent de l'émulateur ──────────────────────
     await noErrors("interception BLE / vibreur / bouton",
-      'global.T={buzz:[],adv:0,scan:null,connects:0,writes:[],reach:true,rssi:-90};' +
+      'global.T={buzz:[],adv:0,scan:null,connects:0,writes:[],reach:true,rssi:-90,fwv:' + FWV + '};' +
       'NRF.setScan=function(cb){T.scan=cb;};' +
       'NRF.setAdvertising=function(){T.adv++;};' +
       'NRF.getAddress=function(){return "11:22:33:44:55:66 random";};' +
@@ -47,10 +49,12 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
         'if(!T.reach)return new Promise(function(res,rej){setTimeout(function(){rej("timeout");},20000);});' +
         'T.connects++;' +
         'var g={connected:true,device:{on:function(e,f){T.onDisc=f;}},disconnect:function(){T.drop();},' +
-          'getPrimaryService:function(){return Promise.resolve({getCharacteristic:function(u){return Promise.resolve(u==KCC.C.CMD_UUID?' +
+          'getPrimaryService:function(u){if(u.substr(0,3)=="6e4")return Promise.resolve(T.nusSvc(g));return Promise.resolve({getCharacteristic:function(u){return Promise.resolve(u==KCC.C.CMD_UUID?' +
             '{writeValue:function(b){if(!g.connected)return Promise.reject("deconnecte");T.writes.push(b[0]);T.last=T.tag.onCommand(b,T.rssi,Date.now());return Promise.resolve();}}:' +
             '{readValue:function(){return Promise.resolve({getUint8:function(){return T.last=="ok"?0:1;}});}});}});}};' +
         'T.gatt=g;return Promise.resolve(g);};');
+    await emu.upload("fake-nus.js", path.join(__dirname, "lib", "fake-nus.js"));
+    await noErrors("fausse console Bluetooth de la balise", 'eval(require("Storage").read("fake-nus.js"))', 300);
     await noErrors("keepclose.boot.js s'exécute", 'eval(require("Storage").read("keepclose.boot.js"))', 600);
     check("objet global KC créé, état 'none'", (await evalJSON("KC.status()")) === "none");
     check("scan démarré", await evalJSON("typeof T.scan") === "function");
@@ -58,7 +62,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     // ── Scénario : appairage par contact, confirmé par la balise ────────────
     const TAG = "aa:bb:cc:dd:ee:01 random";
     const OWN = K.crc16("11:22:33:44:55:66 random");
-    const frame = (rssi) => 'T.scan({id:"' + TAG + '",rssi:' + rssi + ',manufacturer:0xFFFF,manufacturerData:KCC.encodeTag(T.tag.state.owner)})';
+    const frame = (rssi) => 'T.scan({id:"' + TAG + '",rssi:' + rssi + ',manufacturer:0xFFFF,manufacturerData:KCC.encodeTag(T.tag.state.owner,KCC.C.P1M,T.fwv)})';
     const tagState = () => evalJSON("[T.tag.isRinging(Date.now()),!!(T.gatt&&T.gatt.connected)]").then((a) => a.join());
     await send("T.rssi=" + (K.C.TAG_PAIRING_RSSI + 5));
     await noErrors("trames au contact", "var iv=setInterval(function(){" + frame(-30) + "},100)", 4200);
@@ -130,6 +134,16 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
       (await tagState()) + "," + (await evalJSON("KC.core.nextAction(Date.now())")) === "false,false,ring");
     check("le bracelet n'émet aucune trame KeepClose", (await evalJSON("T.adv")) === 0);
 
+    // ── Deux types de balise à la même distance : un Puck.js (sans référence) et un XIAO (-67 dBm) ──
+    const other = (id, rssi, ref) => 'T.scan({id:"' + id + '",rssi:' + rssi + ',manufacturer:0xFFFF,manufacturerData:KCC.encodeTag(0' + (ref === undefined ? '' : ',' + ref) + ')})';
+    const at3x = Math.round(-67 - 10 * K.C.PATH_LOSS_N * Math.log10(3));
+    await noErrors("trames d'un Puck.js et d'un XIAO à 3 m", other("aa:00:00:00:00:01 random", at(3)) + ";" + other("aa:00:00:00:00:02 random", at3x, -67), 400);
+    const mixed = await evalJSON('KC.listAll().filter(function(b){return b.addr.substr(0,5)=="aa:00"}).map(function(b){return [b.rssi,Math.round(b.dist)]})');
+    check("Puck.js et XIAO à 3 m : même distance affichée, le XIAO reçu 8 dB plus fort",
+      mixed.length === 2 && mixed[0][1] === 3 && mixed[1][1] === 3 && Math.abs(mixed[0][0] - mixed[1][0]) === 8);
+    await sleep(K.C.ALIVE_MS + 1000);   // ces deux balises ne sont plus mesurées : elles sortent de l'affichage
+    check("balises muettes retirées de la liste", (await evalJSON('KC.listAll().length')) === 1);
+
     // ── Widget, app, réglages ───────────────────────────────────────────────
     await noErrors("widget chargé et dessiné", "Bangle.loadWidgets();Bangle.drawWidgets();WIDGETS.keepclose.draw()", 400);
     // Une balise non appairée (ici un autre émetteur KeepClose) a sa propre ligne, après les balises appairées
@@ -179,10 +193,63 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     console.log("Mémoire : " + mem.usage + "/" + mem.total + " blocs utilisés");
     check("mémoire < 50 % après app + widget", mem.usage < mem.total / 2, mem);
 
-    // ── Flèche de retour (en dernier : elle recharge la montre et efface cet environnement de test) ──
     check("réglage Diagnostic mémorisé sur la montre", (await evalJSON('require("Storage").readJSON("keepclose.json").diag')) === true);
     await noErrors("flèche de retour du menu des réglages : retour à l'app", 'Bangle.emit("touch",1,{x:12,y:12,type:0})', 1500);
     check("l'app est toujours ouverte après la sortie du menu", (await evalJSON("[typeof actionLabel, inMenu]")).join() === "function,false");
+
+    // ── Mise à jour d'une balise par la montre, au contact ──────────────────────
+    // Premier appairage d'une balise ancienne (version 0) : appairée, puis mise à jour
+    const untilIdle = async (maxMs) => {
+      let pct = 0, line = "";
+      for (let t = 0; t < maxMs; t += 400) {
+        const u = await evalJSON("[KC.update&&KC.update.pct, KC.linkState(), KC.update?beaconLine(KC.listAll()[0]):'']");
+        if (u[0] === null && u[1] === "libre") return { pct, line };
+        if (u[0] > pct) { pct = u[0]; line = u[2]; }
+        if (pct > 30 && pct < 80 && !untilIdle.shot) { untilIdle.shot = true; await sleep(1100); screenshot("6-app-mise-a-jour"); }
+        await sleep(400);
+      }
+      throw new Error("mise à jour toujours en cours après " + maxMs + " ms : " + JSON.stringify(await evalJSON("[KC.update,KC.linkState(),KC.log.slice(-4)]")));
+    };
+    // Attend le début d'une mise à jour (contact de 3 s, puis appairage éventuel)
+    const started = async () => {
+      for (let t = 0; t < 9000; t += 200) { if (await evalJSON("!!KC.update")) return true; await sleep(200); }
+      return false;
+    };
+    const modeBefore = await evalJSON("KC.core.state.mode");
+    await noErrors("balise neuve de version 0, tenue au contact",
+      'KC.setMode("nico");KC.setEnabled(true);KC.forget();T.tag=KCC.createTag(0);T.rssi=-40;T.fwv=0;T.nusReset("ok");T.buzz=[];T.connects=0;' +
+      'var ivu=setInterval(function(){' + frame(-30) + '},100)', 500);
+    await started();
+    check("balise appairée, puis mise à jour lancée sur une seconde connexion",
+      (await evalJSON("[KC.core.isPaired(" + JSON.stringify(TAG) + "), !!KC.update, KC.core.isUpdating(" + JSON.stringify(TAG) + "), T.connects]")).join() === "true,true,true,2",
+      await evalJSON("[KC.update,KC.linkState(),T.connects,KC.log.slice(-5)]"));
+    const done = await untilIdle(90000);
+    check("progression affichée sur la ligne de la balise : « MAJ xx% »", /^ee:01 MAJ \d+%$/.test(done.line) && done.pct > 0, done);
+    check("firmware reçu complet et intact par la balise, prélude envoyé, écritures de 20 octets au plus",
+      (await evalJSON('[T.nus.end, T.nus.pre>5, T.nus.max, T.nus.got.length==require("Storage").read("kctagfw").length, E.CRC32(T.nus.got)==E.CRC32(require("Storage").read("kctagfw"))]')).join() === "true,true,20,true,true",
+      await evalJSON("[T.nus.end,T.nus.pre,T.nus.max,T.nus.got.length,T.nus.blocks]"));
+    await sleep(1500);   // les vibrations se suivent sans se mélanger
+    check("vibrations : 3 (appairage), 2 (début de mise à jour), 3 (succès)", (await evalJSON("T.buzz")).join() === "100,100,100,100,100,100,100,100", await evalJSON("T.buzz"));
+    check("fin de mise à jour : état rendu, connexion fermée, journal",
+      (await evalJSON("[KC.core.isUpdating(" + JSON.stringify(TAG) + "), T.gatt.connected, KC.log.join('|').indexOf('maj ee:01 ok')>=0]")).join() === "false,false,true");
+    await sleep(4000);
+    check("balise toujours posée : pas de nouvelle mise à jour sans rompre le contact", (await evalJSON("[!!KC.update, T.connects]")).join() === "false,2");
+    // Balise à jour : rien ne se passe
+    await send("clearInterval(ivu);T.fwv=" + FWV + ";" + frame(at(1)) + ";ivu=setInterval(function(){" + frame(-30) + "},100)", 4300);
+    check("balise à jour reposée contre la montre : aucune mise à jour", (await evalJSON("[!!KC.update, T.connects]")).join() === "false,2");
+    // Accusé manquant, puis connexion perdue : échec signalé par une vibration longue
+    for (const [mode, label, maxMs] of [["noack", "accusé manquant", 30000], ["drop", "connexion perdue", 20000]]) {
+      await send("clearInterval(ivu);T.fwv=0;T.nusReset(" + JSON.stringify(mode) + ");T.buzz=[];" + frame(at(1)) + ";ivu=setInterval(function(){" + frame(-30) + "},100)", 300);
+      check(label + " : mise à jour lancée", await started(), await evalJSON("KC.log.slice(-4)"));
+      await untilIdle(maxMs);
+      await sleep(1500);
+      check(label + " : échec, 2 vibrations courtes puis 1 longue, connexion fermée, balise de nouveau surveillée",
+        (await evalJSON("[T.buzz.join(), T.gatt.connected, KC.core.isUpdating(" + JSON.stringify(TAG) + "), T.nus.end]")).join("/") === "100,100,1000/false/false/",
+        await evalJSON("[T.buzz,T.gatt.connected,T.nus.blocks,KC.log.slice(-4)]"));
+    }
+    await send("clearInterval(ivu);KC.setMode(" + JSON.stringify(modeBefore) + ")");
+
+    // ── Flèche de retour (en dernier : elle recharge la montre et efface cet environnement de test) ──
     screenshot("5-app-fleche-retour");
     await send('Bangle.emit("touch",1,{x:12,y:12,type:0})', 2500);
     check("flèche de retour de l'app : l'app est fermée", (await evalJSON('typeof actionLabel')) === "undefined");

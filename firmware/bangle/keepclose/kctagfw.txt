@@ -1,0 +1,234 @@
+var KCC = (function () {
+var exports = {};
+var C = {
+MFR_ID:          0xFFFF,
+MAGIC0:          0x4B,
+MAGIC1:          0x43,
+TYPE_TAG:        0x02,
+SERVICE_UUID:    "4b430001-6b65-6570-636c-6f7365000000",
+CMD_UUID:        "4b430002-6b65-6570-636c-6f7365000000",
+RESULT_UUID:     "4b430003-6b65-6570-636c-6f7365000000",
+CMD_STOP:        0x00,
+CMD_RING:        0x01,
+CMD_PAIR:        0x02,
+RESULT_OK:       0x00,
+RESULT_REFUSED:  0x01,
+PAIRING_RSSI:    -38,
+PAIRING_MS:      3000,
+TAG_PAIRING_RSSI: -50,
+P1M:             -75,
+PATH_LOSS_N:     1.4,
+EMA_ALPHA:       0.1,
+ALIVE_MS:        6000,
+PERIMETERS:      [0.5, 1, 2, 5, 10, 20],
+PERIMETER_M:     5,
+FAR_RATIO:       1.1,
+NEAR_RATIO:      0.9,
+REACHED_M:       1.0,
+RING_MS:         10000,
+RING_CMD_S:      15,
+RING_RENEW_MS:   10000,
+RING_MAX_S:      30,
+LINK_TIMEOUT_MS: 8000,
+LOW_BATTERY_PCT: 15
+};
+exports.C = C;
+function addrBytes(addr) {
+var parts = String(addr).split(" ")[0].split(":");
+var out = [];
+for (var i = 0; i < parts.length; i++) out.push(parseInt(parts[i], 16) & 0xFF);
+return out;
+}
+function crc16(addr) {
+var data = addrBytes(addr);
+var crc = 0xFFFF;
+for (var i = 0; i < data.length; i++) {
+crc ^= data[i] << 8;
+for (var j = 0; j < 8; j++)
+crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) & 0xFFFF : (crc << 1) & 0xFFFF;
+}
+return crc;
+}
+exports.crc16 = crc16;
+function u16le(v) { return [v & 0xFF, (v >> 8) & 0xFF]; }
+exports.encodeTag = function (ownerCrc, refPower, version) {
+var d = [C.MAGIC0, C.MAGIC1, C.TYPE_TAG].concat(u16le(ownerCrc || 0));
+if (refPower !== undefined) d.push(refPower & 0xFF);
+if (refPower !== undefined && version !== undefined) d.push(version & 0xFF);
+return d;
+};
+exports.createTag = function (ownerCrc, emit, pairingRssi) {
+emit = emit || function () {};
+if (pairingRssi === undefined) pairingRssi = C.TAG_PAIRING_RSSI;
+var t = { owner: ownerCrc || 0, ringUntil: 0, acked: false };
+var self = {
+state: t,
+onCommand: function (data, rssi, now) {
+if (!data || !data.length) return "refused";
+var cmd = data[0];
+if (cmd === C.CMD_STOP) { t.ringUntil = 0; return "ok"; }
+if (data.length < 3) return "refused";
+var crc = data[1] | (data[2] << 8);
+if (cmd === C.CMD_RING) {
+if (data.length < 4 || !t.owner || crc !== t.owner) return "refused";
+t.ringUntil = now + Math.min(data[3], C.RING_MAX_S) * 1000;
+return "ok";
+}
+if (cmd === C.CMD_PAIR) {
+if (!crc || rssi === null || rssi === undefined || rssi < pairingRssi) return "refused";
+t.owner = crc;
+t.ringUntil = 0;
+emit("adopted", crc);
+return "ok";
+}
+return "refused";
+},
+onDisconnect: function () { t.ringUntil = 0; t.acked = false; },
+isRinging: function (now) { return now < t.ringUntil && !t.acked; },
+button: function (now) {
+if (self.isRinging(now)) { t.acked = true; return "acked"; }
+return "flash";
+},
+color: function () { return t.owner ? "green" : "blue"; }
+};
+return self;
+};
+exports.beepOn = function (now) {
+var t = now % 1000;
+return t < 100 || (t >= 200 && t < 300);
+};
+exports.isLowBattery = function (pct) { return pct >= 0 && pct < C.LOW_BATTERY_PCT; };
+return exports;
+})();
+var C = KCC.C;
+var FW_VERSION = 1;
+var ADV_INTERVAL_MS = 500;
+var FLASH_MS        = 40;
+var STORE           = "kctag.json";
+function xiaoBattery() {
+digitalWrite(D14, 0);
+var v = analogRead(D32) * E.getAnalogVRef() * 1510 / 510;
+return Math.max(0, Math.min(100, Math.round((v - 3.2) * 100)));
+}
+function puckBattery() { return E.getBattery(); }
+var BOARD = (typeof KC_BOARD !== "undefined") ? KC_BOARD : process.env.BOARD;
+var HW = BOARD === "XIAOBLE" ? {
+name: "KC-Xiao",
+txPower: 8, refPower: -67,
+piezoA: D1, piezoB: D0, piezoFreq: 2900,
+button: D2, buttonMode: "input_pullup", buttonEdge: "falling",
+ledOn: 1,
+pairingRssi: C.TAG_PAIRING_RSSI,
+battery: xiaoBattery
+} : {
+name: "KC-Puck",
+txPower: 4, refPower: C.P1M,
+piezoA: D1, piezoB: D2, piezoFreq: 4000,
+button: BTN, buttonMode: undefined, buttonEdge: "rising",
+ledOn: 1,
+pairingRssi: C.TAG_PAIRING_RSSI,
+battery: puckBattery
+};
+var LEDS = { red: LED1, green: LED2, blue: LED3 };
+var storage = require("Storage");
+var ownCrc  = KCC.crc16(NRF.getAddress());
+var tag, beepTimer, piezoOn = false;
+var linkRssi = null;
+function ledPulse(color, ms) { digitalPulse(LEDS[color], HW.ledOn, ms); }
+function ledsAll(on) {
+var v = on ? HW.ledOn : 1 - HW.ledOn;
+digitalWrite(LEDS.red, v); digitalWrite(LEDS.green, v); digitalWrite(LEDS.blue, v);
+}
+function onTagEvent(ev, crc) {
+if (ev !== "adopted") return;
+storage.writeJSON(STORE, { owner: crc });
+setAdvertising();
+ledPulse("green", 1000);
+}
+function setAdvertising() {
+NRF.setAdvertising({}, {
+name: HW.name,
+manufacturer: C.MFR_ID,
+manufacturerData: KCC.encodeTag(tag.state.owner, HW.refPower, FW_VERSION),
+interval: ADV_INTERVAL_MS,
+whenConnected: true
+});
+NRF.setTxPower(HW.txPower);
+}
+function setResult(res) {
+var svc = {}, chr = {};
+chr[C.RESULT_UUID] = { value: [res === "ok" ? C.RESULT_OK : C.RESULT_REFUSED] };
+svc[C.SERVICE_UUID] = chr;
+NRF.updateServices(svc);
+}
+function onWrite(evt) {
+var res = tag.onCommand(new Uint8Array(evt.data), linkRssi, Date.now());
+setResult(res);
+updateBuzzer();
+}
+function setServices() {
+var svc = {}, chr = {};
+chr[C.CMD_UUID]    = { writable: true, maxLen: 4, onWrite: onWrite };
+chr[C.RESULT_UUID] = { readable: true, maxLen: 1, value: [C.RESULT_REFUSED] };
+svc[C.SERVICE_UUID] = chr;
+NRF.setServices(svc, { uart: true });
+}
+function onConnect() {
+linkRssi = null;
+NRF.setRSSIHandler(function (rssi) { linkRssi = rssi; });
+}
+function onDisconnect() {
+NRF.setRSSIHandler();
+linkRssi = null;
+tag.onDisconnect();
+updateBuzzer();
+}
+function piezo(on) {
+if (on === piezoOn) return;
+piezoOn = on;
+ledsAll(on);
+if (on) analogWrite(HW.piezoA, 0.5, { freq: HW.piezoFreq });
+else { pinMode(HW.piezoA, "output"); digitalWrite(HW.piezoA, 0); }
+}
+function updateBuzzer() {
+if (tag.isRinging(Date.now())) {
+if (beepTimer) return;
+beepTimer = setInterval(function () {
+var now = Date.now();
+if (!tag.isRinging(now)) return updateBuzzer();
+piezo(KCC.beepOn(now));
+}, 50);
+} else if (beepTimer) {
+clearInterval(beepTimer);
+beepTimer = undefined;
+piezo(false);
+}
+}
+function flashState() {
+ledPulse(tag.color(), FLASH_MS);
+if (KCC.isLowBattery(HW.battery()))
+setTimeout(function () { ledPulse("red", [FLASH_MS, 150, FLASH_MS]); }, 250);
+}
+function onButton() {
+if (tag.button(Date.now()) === "acked") updateBuzzer();
+else flashState();
+}
+function kcStatus() {
+var t = tag.state;
+return "KeepClose balise " + (BOARD === "XIAOBLE" ? "XIAO" : "Puck.js") + " v" + FW_VERSION + " CRC=0x" + ownCrc.toString(16) +
+"  pile=" + HW.battery() + "%  proprietaire=" + (t.owner ? "0x" + t.owner.toString(16) : "aucun") +
+"  sonnerie=" + (tag.isRinging(Date.now()) ? "oui" : "non") + "  rssi connexion=" + linkRssi;
+}
+function start() {
+tag = KCC.createTag((storage.readJSON(STORE, 1) || {}).owner || 0, onTagEvent, HW.pairingRssi);
+ledsAll(false);
+pinMode(HW.piezoA, "output"); digitalWrite(HW.piezoA, 0);
+pinMode(HW.piezoB, "output"); digitalWrite(HW.piezoB, 0);
+setServices();
+setAdvertising();
+NRF.on("connect", onConnect);
+NRF.on("disconnect", onDisconnect);
+if (HW.buttonMode) pinMode(HW.button, HW.buttonMode);
+setWatch(onButton, HW.button, { edge: HW.buttonEdge, debounce: 50, repeat: true });
+}
+start();

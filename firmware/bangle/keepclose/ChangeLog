@@ -15,3 +15,4 @@
 0.15: Calibration remesurée (2026-12-05) : signal de référence à 1 m de −75 dBm au lieu de −72, les distances étaient surestimées d'environ 50 %
 0.16: Distance calculée avec la puissance de référence publiée par chaque balise (Puck.js -75 dBm, XIAO nRF52840 -67 dBm) ; sans cet octet, valeur du Puck.js
 0.17: Montre verrouillée : l'appui qui la déverrouille met aussi l'alerte en sourdine ou arrête la sonnerie (il fallait deux appuis) ; correction d'une erreur lors de l'annulation d'une sonnerie pendant la connexion
+0.18: Mise à jour des balises par la montre : une balise au firmware plus ancien, tenue 3 s contre la montre, reçoit le firmware embarqué dans l'app (2 vibrations au début, 3 au succès, 1 longue à l'échec)

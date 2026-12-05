@@ -43,13 +43,13 @@ test("CRC indépendant de la casse et du suffixe de type d'adresse", () => {
 test("trame balise : aller-retour, propriétaire 0x1A2B → octets 2B 1A", () => {
   const data = K.encodeTag(0x1A2B);
   assert.deepEqual(data.slice(3), [0x2B, 0x1A]);
-  assert.deepEqual(K.decode(0xFFFF, new Uint8Array(data).buffer), { type: 2, owner: 0x1A2B });
-  assert.deepEqual(K.decode(0xFFFF, K.encodeTag(0)), { type: 2, owner: 0 });
+  assert.deepEqual(K.decode(0xFFFF, new Uint8Array(data).buffer), { type: 2, owner: 0x1A2B, version: 0 });
+  assert.deepEqual(K.decode(0xFFFF, K.encodeTag(0)), { type: 2, owner: 0, version: 0 });
 });
 
 test("puissance de référence : octet signé en fin de trame, absent accepté", () => {
   assert.deepEqual(K.encodeTag(0x1A2B, -67), [0x4B, 0x43, 0x02, 0x2B, 0x1A, 0xBD]);
-  assert.deepEqual(K.decode(0xFFFF, K.encodeTag(0x1A2B, -67)), { type: 2, owner: 0x1A2B, ref: -67 });
+  assert.deepEqual(K.decode(0xFFFF, K.encodeTag(0x1A2B, -67)), { type: 2, owner: 0x1A2B, ref: -67, version: 0 });
   assert.equal(K.decode(0xFFFF, K.encodeTag(0, -75)).ref, -75);
   assert.equal(K.encodeTag(0x1A2B).length, 5, "sans référence : trame de 5 octets, comme avant");
   assert.equal(K.decode(0xFFFF, K.encodeTag(0x1A2B)).ref, undefined);
@@ -706,4 +706,114 @@ test("pile faible sous 15 %", () => {
   assert.equal(K.isLowBattery(14), true);
   assert.equal(K.isLowBattery(15), false);
   assert.equal(K.isLowBattery(-1), false);
+});
+
+// ── Mise à jour des balises par la montre (change puck-fw-update-via-bracelet) ──
+
+const vFrame = (owner, version) => ({ type: C.TYPE_TAG, owner: owner || 0, version: version || 0 });
+function updBracelet(paired, fwVersion) {
+  const events = [];
+  const b = K.createBracelet(OWN, { paired, perimeter: 5 }, (e, d) => events.push([e, d]), { fwVersion });
+  b.events = events;
+  b.asked = () => events.filter((e) => e[0] === "updateNeeded").map((e) => e[1]);
+  return b;
+}
+// Contact tenu : trames toutes les 100 ms au-dessus du seuil d'appairage
+function hold(b, addr, owner, version, t, ms) {
+  for (let i = 0; i <= ms; i += 100) b.onTagFrame(addr, C.PAIRING_RSSI + 4, vFrame(owner, version), t + i);
+  return t + ms + 100;
+}
+
+test("version publiée : 7e octet de la trame, après la puissance de référence", () => {
+  assert.deepEqual(K.encodeTag(0x1234, -75, 3), [0x4B, 0x43, 0x02, 0x34, 0x12, 0xB5, 0x03]);
+  assert.equal(K.decode(C.MFR_ID, K.encodeTag(0x1234, -75, 3)).version, 3);
+});
+
+test("balise d'avant ce changement : sans octet de version, elle vaut version 0", () => {
+  assert.equal(K.decode(C.MFR_ID, K.encodeTag(0x1234, -75)).version, 0);
+  assert.equal(K.decode(C.MFR_ID, K.encodeTag(0x1234)).version, 0);
+  assert.equal(K.decode(C.MFR_ID, K.encodeTag(0x1234, -75, 3)).ref, -75);
+});
+
+test("réappairage volontaire : balise appairée ancienne tenue 3 s au contact → mise à jour demandée une fois", () => {
+  const b = updBracelet([TAG_A], 2);
+  let t = hold(b, TAG_A, OWN, 1, 0, 2900);
+  assert.deepEqual(b.asked(), [], "pas avant 3 s");
+  t = hold(b, TAG_A, OWN, 1, t, 3000);
+  assert.deepEqual(b.asked(), [TAG_A]);
+});
+
+test("premier appairage d'une balise ancienne : appairée, puis mise à jour dès la trame suivante au contact", () => {
+  const b = updBracelet([], 2);
+  let t = hold(b, TAG_A, 0, 1, 0, 3000);
+  assert.deepEqual(b.events.map((e) => e[0]), ["pairRequest"]);
+  assert.deepEqual(b.asked(), [], "pas de mise à jour avant la confirmation de l'appairage");
+  b.confirmPair(TAG_A);
+  b.onTagFrame(TAG_A, C.PAIRING_RSSI + 4, vFrame(OWN, 1), t);
+  assert.deepEqual(b.asked(), [TAG_A]);
+});
+
+test("balise à jour, balise plus récente, montre sans firmware embarqué : aucune mise à jour", () => {
+  const same = updBracelet([TAG_A], 2); hold(same, TAG_A, OWN, 2, 0, 6000);
+  const newer = updBracelet([TAG_A], 3); hold(newer, TAG_A, OWN, 4, 0, 6000);
+  const none = updBracelet([TAG_A], 0); hold(none, TAG_A, OWN, 0, 0, 6000);
+  assert.deepEqual([same.asked(), newer.asked(), none.asked()], [[], [], []]);
+});
+
+test("balise ancienne à 2 m : aucune mise à jour", () => {
+  const b = updBracelet([TAG_A], 2);
+  for (let i = 0; i < 100; i++) b.onTagFrame(TAG_A, rssiAt(2), vFrame(OWN, 1), i * 100);
+  assert.deepEqual(b.asked(), []);
+});
+
+test("après un échec, il faut rompre le contact pour retenter ; une seule mise à jour à la fois", () => {
+  const b = updBracelet([TAG_A, TAG_B], 2);
+  let t = hold(b, TAG_A, OWN, 1, 0, 3100);
+  b.startUpdate(TAG_A);
+  t = hold(b, TAG_B, OWN, 1, t, 4000);
+  assert.deepEqual(b.asked(), [TAG_A], "B attend la fin de la mise à jour de A");
+  b.endUpdate(TAG_A, false, t);
+  t = hold(b, TAG_A, OWN, 1, t, 4000);
+  assert.deepEqual(b.asked().filter((a) => a === TAG_A), [TAG_A], "pas de nouvelle tentative tant que A reste posée");
+  b.onTagFrame(TAG_A, rssiAt(1), vFrame(OWN, 1), t);
+  hold(b, TAG_A, OWN, 1, t + 100, 3100);
+  assert.equal(b.asked().filter((a) => a === TAG_A).length, 2, "contact rompu puis repris → nouvelle demande");
+});
+
+test("balise muette pendant sa mise à jour : pas d'alerte, puis surveillance reprise au plus tard 30 s après", () => {
+  const b = updBracelet([TAG_A], 2);
+  let t = hold(b, TAG_A, OWN, 1, 0, 3100);
+  b.startUpdate(TAG_A);
+  assert.equal(b.isUpdating(TAG_A), true);
+  assert.equal(b.tick(t + 60000).vibrate, false, "muette 60 s pendant le transfert : pas d'alerte");
+  b.endUpdate(TAG_A, true, t + 60000);
+  assert.equal(b.isUpdating(TAG_A), false);
+  assert.equal(b.tick(t + 60000 + C.UPDATE_GRACE_MS - 1).vibrate, false, "délai de grâce");
+  assert.equal(b.tick(t + 60000 + C.UPDATE_GRACE_MS).vibrate, true, "toujours muette après 30 s : alerte");
+});
+
+test("après la mise à jour, la première trame rend la balise à la surveillance normale", () => {
+  const b = updBracelet([TAG_A], 2);
+  let t = hold(b, TAG_A, OWN, 1, 0, 3100);
+  b.startUpdate(TAG_A); b.endUpdate(TAG_A, true, t);
+  b.onTagFrame(TAG_A, C.PAIRING_RSSI + 4, vFrame(OWN, 2), t + 5000);
+  assert.equal(b.tick(t + 5100).vibrate, false);
+  assert.equal(b.tick(t + 5000 + C.LOST_MS).vibrate, true, "de nouveau perdue après LOST_MS sans trame");
+});
+
+test("deux balises appairées : A en mise à jour, B sort du périmètre → alerte pour B", () => {
+  const b = updBracelet([TAG_A, TAG_B], 2);
+  let t = hold(b, TAG_A, OWN, 1, 0, 3100);
+  b.startUpdate(TAG_A);
+  for (let i = 0; i < 60; i++) b.onTagFrame(TAG_B, rssiAt(8), vFrame(OWN, 2), t + i * 100);
+  assert.equal(b.tick(t + 6000).vibrate, true);
+  assert.deepEqual(b.list(t + 6000).filter((x) => x.out).map((x) => x.addr), [TAG_B]);
+});
+
+test("l'appairage par contact ne change pas avec la mise à jour", () => {
+  const b = updBracelet([], 2);
+  hold(b, TAG_A, 0, 2, 0, 3000);
+  b.confirmPair(TAG_A);
+  hold(b, TAG_A, OWN, 2, 3100, 4000);
+  assert.deepEqual(b.events.map((e) => e[0]), ["pairRequest", "paired", "persist"]);
 });

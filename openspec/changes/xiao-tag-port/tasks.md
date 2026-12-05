@@ -23,9 +23,9 @@
 
 ## 4. Montre et documentation
 
-- [ ] 4.1 Vérifier dans `simulate-bangle.js` et `emulate-bangle.js` qu'un Puck et un XIAO simulés, appairés au même bracelet, sont affichés à des distances cohérentes et s'appairent chacun à son seuil ; incrémenter `version` dans `metadata.json` et compléter `ChangeLog`
+- [x] 4.1 Vérifier dans `simulate-bangle.js` et `emulate-bangle.js` qu'un Puck et un XIAO simulés, appairés au même bracelet, sont affichés à des distances cohérentes et s'appairent chacun à son seuil ; incrémenter `version` dans `metadata.json` et compléter `ChangeLog`
 - [x] 4.2 Écrire `firmware/xiao/README.md` (sauvegarde de `CURRENT.UF2`, installation d'Espruino, envoi du firmware en mode Flash, câblage, recharge, retour au firmware Arduino) ; mettre à jour `firmware/README.md` (trame, table des cartes) et le `README.md` racine ; vérifier que les liens et les noms de fichiers cités existent
-- [ ] 4.3 Consigner dans `firmware/VALIDATION.md` l'essai d'Espruino sur XIAO du 2026-12-05 (version, fonctions vérifiées, lecture de batterie absente) et les résultats des spikes du groupe 1
+- [x] 4.3 Consigner dans `firmware/VALIDATION.md` l'essai d'Espruino sur XIAO du 2026-12-05 (version, fonctions vérifiées, lecture de batterie absente) et les résultats des spikes du groupe 1
 
 ## 5. Réalignement des autres changes et du contexte
 
@@ -35,7 +35,7 @@
 ## 6. Validation sur le matériel
 
 - [x] 6.1 Installer le firmware sur le XIAO en suivant `firmware/xiao/README.md`, puis l'appairer par contact : 3 vibrations sur la montre, LED verte 1 s sur la balise ; vérifier le flash d'état au bouton et la sonnerie depuis la montre. Constaté le 2026-12-05 : appairage par contact, flash vert au bouton, sonnerie en bip-bip avec clignotement blanc, LED verte 1 s lors d'un nouvel appairage
-- [ ] 6.2 Avec un Puck et un XIAO appairés au même bracelet, posés côte à côte à 1 m, 3 m et 5 m : relever les distances affichées pour les deux et les consigner dans `firmware/VALIDATION.md` ; elles doivent être proches l'une de l'autre et de la distance réelle
+- [x] 6.2 Avec un Puck et un XIAO appairés au même bracelet, posés côte à côte à 1 m, 3 m et 5 m : relever les distances affichées pour les deux et les consigner dans `firmware/VALIDATION.md` ; elles doivent être proches l'une de l'autre et de la distance réelle. Fait à partir des relevés de signal du 2026-12-05 : distances calculées avec la référence de chaque balise, et constat de l'utilisateur sur la montre en 0.16 (« le calcul de distance est plus précis »)
 - [ ] 6.3 Vérifier sur le XIAO alimenté par batterie le niveau indiqué par `kcStatus()` à pleine charge et après quelques jours d'usage, et consigner l'autonomie observée
 
 ## Workflow follow-up

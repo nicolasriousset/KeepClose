@@ -114,6 +114,17 @@ L'app affiche « MAJ xx % » sur la ligne de la balise concernée. Le scan conti
   `E.reboot` est intercepté.
 - **`emulate-bangle.js`** : le module de transfert, face à un faux GATT qui relaie vers une seconde instance de l'interpréteur, ou qui simule les accusés.
 
+## Écarts constatés à l'implémentation (2026-12-05)
+
+- **Noms et format des fichiers embarqués (D2)** : `kctagfw.txt` (firmware allégé, 7 163 octets, installé sous le nom `kctagfw`) et `kctagpre.txt` (prélude allégé, installé sous le nom `kctagpre`), et non `kctagfw.js`. L'App Loader transforme les fichiers `.js` qu'il installe (allègement, pré-analyse) : les octets transférés aux balises auraient changé. Le firmware allégé doit rester en ASCII, ce que `build.js` vérifie.
+- **Taille et somme de contrôle (D2, D4)** : la montre les calcule sur le fichier réellement installé (`Storage.read("kctagfw")`, `E.CRC32`), au lieu de les lire dans le manifeste. Une conversion de fins de ligne en route reste ainsi sans effet. Le manifeste `kctagfw.json` sert à la version et à la garde de build.
+- **Prélude (D5)** : c'est un fichier source, `firmware/puck/kc-update-prelude.js`, allégé par `build.js`. Fonctions : `UPD.b(taille)` (arrêt de l'ancien firmware, compactage de la mémoire flash si la place manque, clignotement bleu, chien de garde), `UPD.w(position, base64)`, `UPD.e(crc)`. Réponses : `KC:R;`, `KC:A<position>;`, `KC:OK;`, `KC:F<raison>;`, écrites par `Bluetooth.print`.
+- **Premier appairage (D3)** : le contact qui a servi à l'appairage vaut pour la mise à jour. Elle est demandée à la première trame au contact qui suit la confirmation de l'appairage, sans nouveau délai de 3 s.
+- **Reprise du scan (D6)** : le module de liaison relance le scan une fois la balise prête (`KC:R;`), pendant le transfert. Ce point n'est vérifiable que sur le matériel (spike S1).
+- **Vibrations** : les séquences de la montre se suivent désormais sans se mélanger (appairage, puis début de mise à jour).
+- **Changement d'app pendant un transfert** : le code boot de la montre est relancé et la connexion coupée. La mise à jour échoue, la balise garde son ancien firmware ; il faut la reposer contre la montre.
+- **Firmware de version 0 dans `emulate-puck.js`** : c'est celui du commit `5cdaf74`, relu dans l'historique git. Sans git, cet essai est sauté et seul le firmware courant est mis à jour.
+
 ## Risks / Trade-offs
 
 - **[Risque] La Bangle.js 2 ne peut pas se connecter en central pendant qu'elle scanne, ou pendant qu'elle est connectée à un téléphone.** → **Spike S1**, déjà prévu par `tag-commands-by-connection` (sa tâche 1.1) : reprendre son résultat. Repli si le scan doit être suspendu : la surveillance des autres balises s'interrompt pendant le transfert (moins de 60 s). Cela contredirait l'exigence « Surveillance maintenue », qu'il faudrait alors amender dans ce change, avec l'accord de l'utilisateur.

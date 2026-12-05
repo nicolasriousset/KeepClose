@@ -9,6 +9,9 @@
  *      firmware/bangle/keepclose/app-icon.js   ← même icône, format image Espruino
  *   3. firmware/puck/dist/kc-tag.js            ← firmware balise, kccommon inliné
  *      (sans les sections « @bracelet-only » de kccommon.js)
+ *   4. firmware/bangle/keepclose/kctagfw.txt   ← le même firmware, allégé : la montre le transfère aux balises
+ *      firmware/bangle/keepclose/kctagfw.json  ← { version, size, crc } (CRC32, comme E.CRC32 d'Espruino)
+ *      firmware/bangle/keepclose/kctagpre.txt ← prélude de mise à jour allégé (puck/kc-update-prelude.js)
  *
  * Les sorties sont commitées : le build est déterministe (relancer = aucun diff).
  */
@@ -85,6 +88,34 @@ const png = Buffer.concat([
 ]);
 write(path.join(BANGLE, "app.png"), png);
 
+/*
+ * Allègement prudent : retire les commentaires, l'indentation et les lignes vides, rien d'autre.
+ * Un petit lexeur préserve le contenu des chaînes et des expressions régulières.
+ */
+function strip(code) {
+  let out = "", i = 0, last = "";   // last : dernier caractère significatif, pour distinguer division et regex
+  const n = code.length;
+  while (i < n) {
+    const c = code[i], d = code[i + 1];
+    if (c === "/" && d === "/") { while (i < n && code[i] !== "\n") i++; continue; }
+    if (c === "/" && d === "*") { i = code.indexOf("*/", i + 2) + 2; if (i < 2) throw new Error("commentaire non fermé"); continue; }
+    if (c === '"' || c === "'" || c === "`" || (c === "/" && (last === "" || "(,=:[!&|?{};\n".includes(last)))) {
+      let j = i + 1, cls = false;
+      for (; j < n; j++) {
+        if (code[j] === "\\") { j++; continue; }
+        if (c === "/") { if (code[j] === "[") cls = true; else if (code[j] === "]") cls = false; else if (code[j] === "/" && !cls) break; }
+        else if (code[j] === c) break;
+        if (code[j] === "\n" && c !== "`") throw new Error("chaîne ou regex non fermée vers : " + code.substr(i, 40));
+      }
+      out += code.slice(i, j + 1); last = c; i = j + 1; continue;
+    }
+    out += c;
+    if (c !== " " && c !== "\t") last = c;
+    i++;
+  }
+  return out.split("\n").map((l) => l.trim()).filter((l) => l).join("\n") + "\n";
+}
+
 // ── 3. Firmware Puck.js avec kccommon inliné ─────────────────────────────────
 if (!fs.existsSync(PUCK_SRC)) {
   console.log("  ignoré    " + path.relative(ROOT, PUCK_SRC) + " absent");
@@ -96,5 +127,23 @@ if (!fs.existsSync(PUCK_SRC)) {
   const tagCommon = common.replace(/\/\/ @bracelet-only-begin[\s\S]*?\/\/ @bracelet-only-end\n/g, "");
   if (tagCommon === common || /@bracelet-only/.test(tagCommon)) throw new Error("marqueurs @bracelet-only introuvables ou mal appariés dans kccommon.js");
   const inlined = "(function () {\nvar exports = {};\n" + tagCommon + "return exports;\n})()";
-  write(PUCK_DIST, HEADER + src.replace(marker, () => inlined));
+  const full = HEADER + src.replace(marker, () => inlined);
+  write(PUCK_DIST, full);
+
+  // ── 4. Firmware allégé et prélude, embarqués dans l'app de la montre ───────
+  const m = /^var FW_VERSION = (\d+);$/m.exec(src);
+  if (!m || +m[1] < 1 || +m[1] > 255) throw new Error("FW_VERSION (1 à 255) introuvable dans " + PUCK_SRC);
+  // Extension .txt et non .js : l'App Loader transforme les fichiers .js (allègement, pré-analyse), ce qui
+  // changerait les octets transférés aux balises. ASCII seulement : un octet par caractère, quel que soit le transport.
+  const lean = Buffer.from(strip(full), "utf8");
+  if (/[^\x00-\x7F]/.test(lean.toString("utf8"))) throw new Error("le firmware balise allégé doit rester en ASCII (accent dans une chaîne ?)");
+  const manifest = { version: +m[1], size: lean.length, crc: crc32(lean) };
+  // Garde : un firmware modifié doit changer de version, sinon les balises déjà installées ne seraient pas mises à jour
+  const MANIFEST = path.join(BANGLE, "kctagfw.json");
+  const prev = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, "utf8")) : null;
+  if (prev && prev.version === manifest.version && prev.crc !== manifest.crc)
+    throw new Error("le firmware balise a changé sans changer de version : incrémenter FW_VERSION dans " + path.relative(ROOT, PUCK_SRC));
+  write(path.join(BANGLE, "kctagfw.txt"), lean);
+  write(MANIFEST, JSON.stringify(manifest) + "\n");
+  write(path.join(BANGLE, "kctagpre.txt"), strip(fs.readFileSync(path.join(ROOT, "puck", "kc-update-prelude.js"), "utf8").replace(/\r\n/g, "\n")));
 }

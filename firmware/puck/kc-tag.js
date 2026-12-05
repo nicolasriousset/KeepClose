@@ -3,7 +3,7 @@
  * Hardware : Puck.js (pile CR2032) ou Seeed XIAO nRF52840 (batterie LiPo), sous Espruino,
  *            avec un buzzer piézo externe. La carte est reconnue au démarrage (table HW).
  * Role     : balise posée sur un objet (canne, repère de chemin…)
- *   • émet en continu sa trame KC (type 0x02 + bracelet propriétaire + puissance de référence),
+ *   • émet en continu sa trame KC (type 0x02 + bracelet propriétaire + puissance de référence + version),
  *     y compris pendant une connexion
  *   • ne scanne jamais : le bracelet lui parle en se connectant (service de commande)
  *   • au repos, aucun timer ni LED : seule l'émission radio consomme
@@ -17,6 +17,9 @@ var KCC = require("kccommon");
 var C = KCC.C;
 
 // ── Configuration ────────────────────────────────────────────────────────────
+// Version du firmware, publiée dans la trame : la montre met à jour une balise qui en publie une plus ancienne.
+// À incrémenter à chaque changement du firmware (build.js refuse de générer sans cela).
+var FW_VERSION = 1;
 var ADV_INTERVAL_MS = 500;
 var FLASH_MS        = 40;
 var STORE           = "kctag.json";
@@ -97,7 +100,7 @@ function setAdvertising() {
   NRF.setAdvertising({}, {
     name: HW.name,
     manufacturer: C.MFR_ID,
-    manufacturerData: KCC.encodeTag(tag.state.owner, HW.refPower),
+    manufacturerData: KCC.encodeTag(tag.state.owner, HW.refPower, FW_VERSION),
     interval: ADV_INTERVAL_MS,
     whenConnected: true   // le bracelet continue de mesurer la distance pendant une sonnerie
   });
@@ -181,7 +184,7 @@ function onButton() {
 // Diagnostic à la demande depuis la console (Web IDE) : taper kcStatus()
 function kcStatus() {
   var t = tag.state;
-  return "KeepClose balise " + (BOARD === "XIAOBLE" ? "XIAO" : "Puck.js") + " CRC=0x" + ownCrc.toString(16) +
+  return "KeepClose balise " + (BOARD === "XIAOBLE" ? "XIAO" : "Puck.js") + " v" + FW_VERSION + " CRC=0x" + ownCrc.toString(16) +
          "  pile=" + HW.battery() + "%  proprietaire=" + (t.owner ? "0x" + t.owner.toString(16) : "aucun") +
          "  sonnerie=" + (tag.isRinging(Date.now()) ? "oui" : "non") + "  rssi connexion=" + linkRssi;
 }

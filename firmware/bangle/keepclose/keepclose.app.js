@@ -29,6 +29,7 @@ function fmtM(d) { return (d < 10 ? d.toFixed(1) : Math.round(d)) + "m"; }
 // et secondes depuis la dernière trame ; vue de diagnostic : signal brut / lissé
 function beaconLine(b) {
   var id = b.addr.substr(12, 5);
+  if (KC.update && KC.update.addr === b.addr) return id + " MAJ " + KC.update.pct + "%";
   if (debug) return id + " " + (b.rssi === null ? "--" : b.rssi) + "/" + (b.ema === null ? "--" : Math.round(b.ema));
   if (b.dist !== null) return id + " " + fmtM(b.dist) + " " + Math.round(b.ema) + flags(b);
   if (b.lastDist === null || b.lastDist === undefined) return id + " hors portee" + flags(b);

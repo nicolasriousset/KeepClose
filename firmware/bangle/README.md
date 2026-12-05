@@ -50,6 +50,10 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
   - avec le réglage **Diagnostic** activé, la liste est remplacée par la vue de diagnostic : signal brut et lissé de chaque balise, appairée ou non (utile pour calibrer), nombre de trames reçues, état de la liaison et journal des connexions (étapes, refus de la balise, erreurs). Le même journal se lit dans la console avec `KC.log`.
 - **Réglages** (app, ou *Réglages → Apps → KeepClose*) : Actif, Mode (N.I.C.O. / Ti Poucet), Périmètre (0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut), Diagnostic (vue de diagnostic de l'app, mémorisé), Nouveau trajet, Oublier balises.
 
+## Mise à jour des balises
+
+L'app embarque le firmware des balises. Une balise au firmware plus ancien, tenue 3 s contre la montre, le reçoit : 2 vibrations courtes au début, « MAJ xx% » sur sa ligne dans l'app, puis 3 vibrations courtes (succès) ou 1 longue (échec). Pendant le transfert, cette balise ne déclenche pas d'alerte ; les autres restent surveillées. Ne pas changer d'app sur la montre pendant le transfert : il serait interrompu. Voir `../puck/README.md`.
+
 ## À la limite de portée
 
 Le signal Bluetooth entre le Puck.js et la montre porte à quelques mètres, moins si le corps fait écran. Pour que l'alerte ne s'allume et ne s'éteigne pas par à-coups :

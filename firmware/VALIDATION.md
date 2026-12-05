@@ -2,6 +2,13 @@
 
 Relevés et observations faits sur le vrai matériel (Bangle.js 2, Puck.js, XIAO nRF52840). Chaque entrée donne la date, les conditions et la version de l'app, pour pouvoir refaire la mesure.
 
+## 2026-12-05 — Mise à jour des balises par la montre (change `puck-fw-update-via-bracelet`)
+
+- Montre en app 0.18, embarquant le firmware balise version 1 (7 163 octets allégés).
+- Un XIAO nRF52840 puis un Puck.js, tous deux en version 0 (firmware du commit `5cdaf74`), tenus contre la montre : les deux mises à jour ont abouti au premier essai.
+- La montre écrit donc bien sur la console Bluetooth des deux cartes et en reçoit les réponses, et le remplacement de `.bootcde` suivi d'un redémarrage fonctionne sur les deux.
+- Non relevé : la durée du transfert, la place libre en mémoire flash du Puck.js, la surveillance d'une autre balise pendant le transfert, et les cas d'échec (montre éloignée en cours de transfert).
+
 ## 2026-12-05 — Espruino sur XIAO nRF52840
 
 ### Installation
@@ -74,6 +81,19 @@ Relevés et observations faits sur le vrai matériel (Bangle.js 2, Puck.js, XIAO
   | XIAO à +8 dBm | -67,1 dBm | 1,40 |
 
 - **Marge à 7 m** : la montre décroche vers -88 à -90 dBm (observé le 2026-12-02 : réception intermittente à -84 / -88). Le Puck garde 2 à 3 dB de marge, le XIAO une dizaine.
+
+### Distances affichées avec une référence par balise (app 0.16 et suivantes)
+
+Calculées à partir des moyennes ci-dessus, avec la référence publiée par chaque balise (Puck.js -75 dBm, XIAO -67 dBm) et `n` = 1,4. La dernière colonne montre ce qu'afficherait un XIAO traité comme un Puck.js.
+
+| Distance réelle | Puck.js | XIAO | XIAO avec la référence du Puck.js |
+|---|---|---|---|
+| 1 m | 0,7 m | 0,8 m | 0,2 m |
+| 3 m | 2,5 m | 2,1 m | 0,6 m |
+| 5 m | 6,1 m | 5,6 m | 1,5 m |
+| 7 m | 6,6 m | 7,2 m | 1,9 m |
+
+Les deux balises donnent des distances proches l'une de l'autre et de la réalité. Constat sur la montre en 0.16, les deux balises appairées : le calcul de distance est plus juste. Ces valeurs sont calculées, non relues sur l'écran à chaque distance.
 
 ### Suites données
 

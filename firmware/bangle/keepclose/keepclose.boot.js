@@ -25,13 +25,16 @@
 
   // ── Retours haptiques non bloquants ────────────────────────────────────────
   // seq : [on, off, on, off, …] en ms
+  // Les séquences se suivent sans se mélanger (appairage puis début de mise à jour, par exemple)
+  var buzzQueue = Promise.resolve();
   function buzzSeq(seq) {
-    var p = Promise.resolve();
+    var p = buzzQueue;
     seq.forEach(function (ms, i) {
       p = p.then(function () {
         return i % 2 ? new Promise(function (r) { setTimeout(r, ms); }) : Bangle.buzz(ms);
       });
     });
+    buzzQueue = p.then(function () { return new Promise(function (r) { setTimeout(r, 400); }); });
     return p;
   }
   KC.buzzSeq = buzzSeq;
@@ -59,7 +62,18 @@
       rescan: function () { setTimeout(function () { if (core.state.enabled) startScan(); }, 300); },
       onPair: function (addr, ok) { if (ok) core.confirmPair(addr); else core.pairFailed(addr); },
       onRingStarted: function (addr) { core.ringStarted(addr, Date.now()); KC.emit("change"); },
-      onRingFailed: function (addr) { core.ringFailed(addr); KC.emit("change"); }
+      onRingFailed: function (addr) { core.ringFailed(addr); KC.emit("change"); },
+      // Mise à jour du firmware d'une balise : 3 vibrations courtes au succès, 1 longue à l'échec
+      onUpdateProgress: function (addr, pct) {
+        if (KC.update && KC.update.pct !== pct) { KC.update.pct = pct; KC.emit("change"); }
+      },
+      onUpdate: function (addr, ok) {
+        core.endUpdate(addr, ok, Date.now());
+        KC.update = null;
+        trace("maj " + addr.substr(12, 5) + (ok ? " ok" : " echec"));
+        buzzSeq(ok ? [100, 150, 100, 150, 100] : [1000]);
+        KC.emit("change");
+      }
     });
     return link;
   }
@@ -67,6 +81,14 @@
   function onEvent(ev, data) {
     if (ev === "persist") return persist(data);
     if (ev === "pairRequest") { trace("contact 3 s " + data.substr(12, 5)); return getLink().pair(data); }
+    // Balise ancienne tenue au contact : 2 vibrations courtes, puis transfert du firmware embarqué
+    if (ev === "updateNeeded") {
+      trace("maj " + data.substr(12, 5) + " v" + FW.version);
+      core.startUpdate(data);
+      KC.update = { addr: data, pct: 0 };
+      buzzSeq([100, 150, 100]);
+      getLink().update(data);
+    }
     if (ev === "unpaired") trace("desappairee " + data.substr(12, 5));
     if (ev === "paired") { trace("appairee " + data.substr(12, 5)); KC.pairedUntil = Date.now() + 5000; buzzSeq([100, 150, 100, 150, 100]); }
     if (ev === "tripEnd") buzzSeq([500, 300, 500]);
@@ -74,7 +96,12 @@
     KC.emit("change");
   }
 
-  core = KC.core = KCC.createBracelet(ownCrc, S.readJSON(FILE, 1), onEvent);
+  // Firmware balise embarqué avec l'app (kctagfw, kctagpre) : sa version décide des mises à jour au contact
+  var FW = S.readJSON("kctagfw.json", 1) || {};
+  if (!S.read("kctagfw") || !S.read("kctagpre") || !S.read("keepclose.upd.js")) FW.version = 0;
+  KC.fwVersion = FW.version || 0;
+  KC.update = null;   // { addr, pct } pendant une mise à jour
+  core = KC.core = KCC.createBracelet(ownCrc, S.readJSON(FILE, 1), onEvent, { fwVersion: KC.fwVersion });
   KC.pairedUntil = 0;
 
   // ── BLE ────────────────────────────────────────────────────────────────────

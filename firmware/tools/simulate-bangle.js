@@ -70,7 +70,9 @@ const ctx = {
   E: { on: () => {} },
   require: (m) => (m === "kccommon" ? K : {
     readJSON: (f) => store[f], writeJSON: (f, d) => { store[f] = d; },
-    read: (f) => fs.readFileSync(path.join(DIR, f), "utf8")
+    // Fichier absent : undefined, comme sous Espruino. Le firmware balise embarqué (« kctagfw ») n'est pas
+    // installé ici : la mise à jour des balises est vérifiée dans emulate-bangle.js.
+    read: (f) => (fs.existsSync(path.join(DIR, f)) ? fs.readFileSync(path.join(DIR, f), "utf8") : undefined)
   }),
   setInterval: sim.setInterval, setTimeout: sim.setTimeout, clearInterval: sim.clear, clearTimeout: sim.clear,
   BTN1: "BTN1", setWatch: (f, pin) => { if (pin === "BTN1") btn = f; },

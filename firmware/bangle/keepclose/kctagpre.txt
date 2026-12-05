@@ -1,0 +1,31 @@
+global.UPD = { S: require("Storage"), F: "kctag.new" };
+UPD.out = function (t) { Bluetooth.print("KC:" + t + ";"); };
+UPD.arm = function () { if (UPD.wd) clearTimeout(UPD.wd); UPD.wd = setTimeout(function () { UPD.wd = 0; UPD.fin(0, "T"); }, 15000); };
+UPD.b = function (size) {
+if (global.piezo) try { piezo(false); } catch (e) {}
+clearInterval(); clearTimeout(); clearWatch();
+digitalWrite(LED1, 0); digitalWrite(LED2, 0); digitalWrite(LED3, 0);
+UPD.S.erase(UPD.F);
+if (UPD.S.getFree() < 2 * size + 2048) UPD.S.compact();
+UPD.n = size;
+UPD.bl = setInterval(function () { UPD.t = !UPD.t; digitalWrite(LED3, UPD.t ? 1 : 0); }, 200);
+UPD.arm();
+UPD.out("R");
+};
+UPD.w = function (pos, d) { UPD.S.write(UPD.F, atob(d), pos, UPD.n); UPD.arm(); UPD.out("A" + pos); };
+UPD.e = function (crc) {
+var f = UPD.S.read(UPD.F);
+if (!f || f.length != UPD.n) return UPD.fin(0, "S");
+if (E.CRC32(f) != crc) return UPD.fin(0, "C");
+if (!UPD.S.write(".bootcde", f)) return UPD.fin(0, "W");
+UPD.fin(1);
+};
+UPD.fin = function (ok, why) {
+if (UPD.done) return;
+UPD.done = 1;
+clearInterval(); clearTimeout();
+UPD.S.erase(UPD.F);
+digitalWrite(LED3, 0); digitalWrite(ok ? LED2 : LED1, 1);
+UPD.out(ok ? "OK" : "F" + why);
+setTimeout(function () { E.reboot(); }, 3000);
+};

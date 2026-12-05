@@ -44,6 +44,23 @@ La balise ne sait pas si le bracelet est à portée : cet état se lit sur la mo
 - **Sonnerie** : elle dure tant que la montre reste connectée. Si la connexion est perdue, la balise se tait. Les LEDs clignotent en blanc au rythme des bips, même sans piézo : c'est ce qui permet de voir quelle balise la montre a choisie.
 - **Diagnostic** : dans la console du Web IDE, taper `kcStatus()` pour afficher la pile, le propriétaire, la sonnerie et le signal de la connexion.
 
+## Mise à jour par la montre
+
+Depuis l'app 0.18, la montre transporte le firmware des balises (version 1 pour ce firmware). Pour mettre une balise à jour, la tenir contre la montre, comme pour l'appairer :
+
+1. après 3 s de contact, la montre vibre 2 fois : le transfert commence ;
+2. la LED **bleue** de la balise clignote vite pendant le transfert (compter quelques dizaines de secondes), et l'app affiche « MAJ xx% » sur la ligne de la balise ;
+3. succès : LED **verte** 3 s, puis la balise redémarre ; la montre vibre 3 fois ;
+4. échec : LED **rouge** 3 s, la balise redémarre sur son ancien firmware ; la montre vibre une fois longuement. Éloigner la balise, puis la reposer contre la montre pour réessayer.
+
+La balise reste appairée. Une balise déjà à jour n'est pas touchée, et il n'y a jamais de retour à une version plus ancienne. `kcStatus()` donne la version installée (« v1 »).
+
+Le Web IDE reste nécessaire pour la première installation et pour le dépannage. Une balise installée avant l'app 0.18 publie la version 0 : elle est mise à jour au premier contact.
+
+**Publier une nouvelle version du firmware** : modifier `kc-tag.js`, incrémenter `FW_VERSION` (le build le réclame si on l'oublie), lancer `node firmware/tools/build.js`, puis mettre à jour l'app de la montre (`version` dans `metadata.json`, `ChangeLog`).
+
+Cette mise à jour passe par la console Bluetooth de la balise, qui n'est pas protégée : tout appareil proche peut reprogrammer une balise.
+
 ## Mise à jour depuis une version précédente
 
 Cette version change le protocole : **la montre et toutes les balises doivent être mises à jour ensemble**. Réinstaller chaque balise par la procédure ci-dessus (étapes 1 à 6), mettre à jour l'app de la montre, puis reposer chaque balise 3 s contre la montre.

@@ -78,9 +78,11 @@ function u16le(v) { return [v & 0xFF, (v >> 8) & 0xFF]; }
 // Balise : [K C 0x02 | ownerCrc(2 LE)]
 // refPower (facultatif) : puissance de référence de la balise à 1 m, en dBm, sur un octet signé.
 // Chaque carte a la sienne (Puck.js à +4 dBm : -75 ; XIAO à +8 dBm : -67) ; le bracelet s'en sert pour la distance.
-exports.encodeTag = function (ownerCrc, refPower) {
+// version (facultatif, après refPower) : version du firmware de la balise, de 1 à 255.
+exports.encodeTag = function (ownerCrc, refPower, version) {
   var d = [C.MAGIC0, C.MAGIC1, C.TYPE_TAG].concat(u16le(ownerCrc || 0));
   if (refPower !== undefined) d.push(refPower & 0xFF);
+  if (refPower !== undefined && version !== undefined) d.push(version & 0xFF);
   return d;
 };
 
@@ -95,6 +97,8 @@ exports.decode = function (manufacturer, data) {
     var f = { type: type, owner: data[3] | (data[4] << 8) };
     // ref : puissance de référence publiée par la balise (octet signé) ; champ absent si la trame ne la porte pas
     if (data.length >= 6) f.ref = data[5] > 127 ? data[5] - 256 : data[5];
+    // version du firmware de la balise ; 0 pour une balise qui ne la publie pas
+    f.version = data.length >= 7 ? data[6] : 0;
     return f;
   }
   return null;
@@ -127,6 +131,7 @@ exports.distance = function (rssi, ref) {
 C.LOST_MS       = 10000;  // balise à portée : perdue après ce délai sans trame (ALIVE_MS ne sert plus à l'alerte)
 C.RETURN_FRAMES = 3;      // balise hors de portée : retour confirmé par ce nombre de trames…
 C.RETURN_MS     = 5000;   // …reçues en moins de ce délai, avec une distance sous le seuil proche
+C.UPDATE_GRACE_MS = 30000; // après une mise à jour : délai laissé à la balise pour émettre de nouveau
 
 // Périmètre valide (l'une des valeurs proposées), sinon la valeur par défaut
 function validPerimeter(p) { return C.PERIMETERS.indexOf(p) >= 0 ? p : C.PERIMETER_M; }
@@ -142,15 +147,18 @@ function listToSet(list) {
  *   ownCrc : identifiant compact du bracelet
  *   saved  : état persistant (résultat de toJSON()) ou undefined
  *   emit   : function(event, data) — "pairRequest", "paired", "unpaired", "persist", "reached",
- *            "tripEnd", "ringFailed"
+ *            "tripEnd", "ringFailed", "updateNeeded"
+ *   opts   : { fwVersion } — version du firmware balise embarqué par la montre (0 ou absent : pas de mise à jour)
  *
  * Les connexions sont faites par l'appelant (module de liaison de la montre) :
  *   - sur "pairRequest", il envoie la commande d'appairage puis appelle confirmPair() ou pairFailed() ;
- *   - il suit tick().ringTarget et appelle ringStarted() / ringFailed().
+ *   - il suit tick().ringTarget et appelle ringStarted() / ringFailed() ;
+ *   - sur "updateNeeded", il appelle startUpdate(), transfère le firmware, puis endUpdate().
  */
-exports.createBracelet = function (ownCrc, saved, emit) {
+exports.createBracelet = function (ownCrc, saved, emit, opts) {
   saved = saved || {};
   emit = emit || function () {};
+  var fwVersion = (opts && opts.fwVersion) || 0;
 
   var s = {
     mode:      saved.mode === "trail" ? "trail" : "nico",
@@ -166,6 +174,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     ringUntil: 0,      // N.I.C.O. : fin de la sonnerie, fixée quand elle démarre réellement
     ringOn:    null,   // balise dont la sonnerie est établie (connexion + commande acquittée)
     trailRing: null,   // Ti Poucet : balise visée au dernier tick
+    updating:  null,   // balise en cours de mise à jour (une seule à la fois)
     tripEndSignalled: false
   };
 
@@ -179,8 +188,17 @@ exports.createBracelet = function (ownCrc, saved, emit) {
     if (!b) b = s.beacons[addr] = { addr: addr, crc: crc16(addr), rssi: null, ema: null,
                                     dist: null, lastSeen: null, pairStart: null, pairPending: false,
                                     seen: [], since: null, out: !!s.snoozed[addr],
-                                    ref: C.P1M };   // puissance de référence, mise à jour par les trames
+                                    ref: C.P1M,     // puissance de référence, mise à jour par les trames
+                                    fw: 0,          // version du firmware publiée par la balise
+                                    updStart: null, updAsked: false, updGrace: 0 };
     return b;
+  }
+
+  // Balise en cours de mise à jour, ou qui vient de l'être et n'a pas encore émis de nouveau : hors surveillance
+  function updatingNow(b, now) {
+    if (s.updating === b.addr) return true;
+    if (b.updGrace && now >= b.updGrace) b.updGrace = 0;
+    return !!b.updGrace;
   }
 
   function alive(b, now) { return b.lastSeen !== null && now - b.lastSeen < C.ALIVE_MS; }
@@ -220,7 +238,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
 
   function outOfRange(now, includeSnoozed) {
     return pairedBeacons().filter(function (b) {
-      return updateOut(b, now) && (includeSnoozed || !s.snoozed[b.addr]);
+      return !updatingNow(b, now) && updateOut(b, now) && (includeSnoozed || !s.snoozed[b.addr]);
     });
   }
 
@@ -245,6 +263,8 @@ exports.createBracelet = function (ownCrc, saved, emit) {
       b.rssi = rssi;
       b.seen.push(now);
       if (b.seen.length > C.RETURN_FRAMES) b.seen.shift();
+      b.fw = frame.version || 0;
+      if (b.updGrace && s.updating !== addr) b.updGrace = 0;   // elle émet de nouveau : surveillance normale
 
       if (s.paired[addr]) {
         if (frame.owner !== 0 && frame.owner !== ownCrc) {
@@ -266,6 +286,19 @@ exports.createBracelet = function (ownCrc, saved, emit) {
         } else b.pairStart = null;
       }
 
+      // Mise à jour : une balise appairée tenue au contact PAIRING_MS, qui publie une version plus ancienne que
+      // celle de la montre. Une seule demande par contact : il faut l'éloigner pour réarmer (pas de boucle
+      // de tentatives après un échec). Juste après un appairage, le contact déjà tenu compte (updStart = 0).
+      if (s.paired[addr]) {
+        if (rssi >= C.PAIRING_RSSI) {
+          if (b.updStart === null) b.updStart = now;
+          else if (now - b.updStart >= C.PAIRING_MS && !b.updAsked && !s.updating && b.fw < fwVersion) {
+            b.updAsked = true;
+            emit("updateNeeded", addr);
+          }
+        } else { b.updStart = null; b.updAsked = false; }
+      }
+
       // Toute balise reçue est mesurée, appairée ou non : l'app affiche aussi les balises non appairées,
       // et une balise tout juste appairée a déjà une mesure (pas d'alerte parasite à la confirmation).
       b.ema = exports.ema(b.ema, rssi);
@@ -279,6 +312,7 @@ exports.createBracelet = function (ownCrc, saved, emit) {
       b.pairPending = false; b.pairStart = null;
       if (s.paired[addr]) return;
       s.paired[addr] = true;
+      b.updStart = 0; b.updAsked = false;   // le contact de l'appairage vaut pour la mise à jour
       emit("paired", addr);
       persist();
     },
@@ -288,6 +322,14 @@ exports.createBracelet = function (ownCrc, saved, emit) {
       var b = s.beacons[addr];
       if (b) { b.pairPending = false; b.pairStart = null; b.ema = null; b.dist = null; b.seen = []; }
     },
+
+    // Mise à jour du firmware d'une balise : pendant le transfert, elle ne déclenche aucune alerte
+    startUpdate: function (addr) { s.updating = addr; },
+    endUpdate: function (addr, ok, now) {
+      if (s.updating === addr) s.updating = null;
+      beacon(addr).updGrace = now + C.UPDATE_GRACE_MS;
+    },
+    isUpdating: function (addr) { return s.updating === addr; },
 
     // La sonnerie de cette balise est établie : en N.I.C.O., les RING_MS partent de maintenant
     ringStarted: function (addr, now) {

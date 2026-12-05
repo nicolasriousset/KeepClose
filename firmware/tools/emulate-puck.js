@@ -8,7 +8,10 @@
  * Deux passages : en configuration Puck.js (scénario complet), puis en configuration XIAO nRF52840
  * (ce qui diffère : puissance, référence publiée, broches, batterie).
  *
+ * Puis la mise à jour par la montre : prélude, blocs acquittés, contrôle, bascule de .bootcde, échecs.
+ *
  *   node firmware/tools/emulate-puck.js <chemin/vers/EspruinoWebIDE/emu>
+ *   KC_DIST=firmware/bangle/keepclose/kctagfw.txt … : mêmes scénarios sur le firmware allégé
  *   (prérequis : voir emulate-bangle.js)
  */
 const path = require("path");
@@ -17,6 +20,15 @@ const C = K.C;
 
 // KC_DIST=<fichier> KC_MEM_ONLY=1 : mesure seulement la mémoire d'un autre firmware, dans les mêmes conditions
 const DIST = process.env.KC_DIST || path.resolve(__dirname, "../puck/dist/kc-tag.js");
+// Firmware allégé et prélude embarqués dans l'app de la montre (mise à jour des balises par la montre)
+const fs = require("fs"), cp = require("child_process");
+const BANGLE = path.resolve(__dirname, "../bangle/keepclose");
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(BANGLE, "kctagfw.json"), "utf8"));
+const FWV = MANIFEST.version;
+const LEAN = fs.readFileSync(path.join(BANGLE, "kctagfw.txt"));
+const PRELUDE = fs.readFileSync(path.join(BANGLE, "kctagpre.txt"), "utf8").trim().split("\n");
+// Dernier firmware d'avant la mise à jour par la montre (version 0) : celui des balises déjà installées
+const V0_COMMIT = "5cdaf74";
 const TAG_ADDR = "aa:bb:cc:dd:ee:01 random";
 const OWNER = K.crc16("11:22:33:44:55:66 random");
 const OTHER = K.crc16("66:55:44:33:22:11 random");
@@ -59,7 +71,8 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
       'global.setWatch=function(cb,pin,o){T.btn=cb;T.btnOpts=o;T.btnPin=String(pin);};' +
       // Timers suivis : un timer encore présent dans T.timers est actif
       'global.setInterval=function(f,ms){var id=T.si(f,ms);T.timers["i"+id]=ms;return id;};' +
-      'global.clearInterval=function(id){if(id===undefined)throw new Error("clearInterval(undefined)");delete T.timers["i"+id];T.ci(id);};' +
+      // clearInterval() sans argument efface tous les timers : interdit au firmware, voulu dans le prélude de mise à jour (T.upd)
+      'global.clearInterval=function(id){if(id===undefined){if(!T.upd)throw new Error("clearInterval(undefined)");T.timers={};return T.ci();}delete T.timers["i"+id];T.ci(id);};' +
       'global.setTimeout=function(f,ms){var id=T.st(function(){delete T.timers["t"+id];f();},ms);T.timers["t"+id]=ms;return id;};' +
       'NRF.setAdvertising=function(d,o){T.adv=o;};NRF.setTxPower=function(p){T.tx=p;};' +
       'NRF.setScan=function(){T.scans++;};' +
@@ -77,10 +90,11 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     const memFw = (await evalJSON("process.memory().usage")) - memBefore;
     if (process.env.KC_MEM_ONLY) { console.log("Mémoire du firmware : " + memFw + " blocs"); process.exit(0); }
     check("trame balise neuve : KC type 2, propriétaire 0",
-      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0, C.P1M)));
+      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0, C.P1M, FWV)));
     check("Puck.js : référence publiée -75 dBm, bouton intégré, piézo D1/D2, LEDs allumées à 1",
       (await evalJSON("[T.adv.manufacturerData[5], T.btnPin==String(BTN), T.dw[String(D2)], T.dw[String(LED1)]]")).join() === "181,true,0,0");
     check("advertising 500 ms, maintenu pendant une connexion, nom KC-Puck", (await evalJSON("[T.adv.interval,T.adv.whenConnected,T.adv.name]")).join() === "500,true,KC-Puck");
+    check("trame de 7 octets, terminée par la version du firmware", (await evalJSON("[T.adv.manufacturerData.length, T.adv.manufacturerData[6]]")).join() === "7," + FWV);
     check("puissance d'émission +4 dBm", (await evalJSON("T.tx")) === 4);
     check("service de commande : écriture (4 octets max) + résultat en lecture, UART conservé",
       (await evalJSON("[T.svc[" + SVC + "][" + CMD + "].writable,T.svc[" + SVC + "][" + CMD + "].maxLen,T.svc[" + SVC + "][" +
@@ -108,7 +122,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     check("appairage au contact accepté", (await write(K.encodePair(OWNER))) === C.RESULT_OK && (await evalJSON("tag.state.owner")) === OWNER);
     check("propriétaire persisté (kctag.json)", (await evalJSON('require("Storage").readJSON("kctag.json").owner')) === OWNER);
     check("trame mise à jour avec le propriétaire",
-      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(OWNER, C.P1M)));
+      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(OWNER, C.P1M, FWV)));
     check("LED verte 1 s à l'adoption", JSON.stringify(await pulses("green")) === JSON.stringify([["green", 1000]]));
     await disconnect();
     check("fin de connexion : mesure du signal arrêtée", (await evalJSON("typeof T.rssiCb")) === "undefined");
@@ -160,7 +174,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     check("kcStatus() donne la pile et le propriétaire", /pile=10%.*proprietaire=0x/.test(await evalJSON("kcStatus()")));
     await noErrors("redémarrage (firmware relancé)", 'eval(require("Storage").read("kctag-dist.js"))', 500);
     check("propriétaire relu après redémarrage",
-      (await evalJSON("tag.state.owner")) === OWNER && JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(OWNER, C.P1M)));
+      (await evalJSON("tag.state.owner")) === OWNER && JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(OWNER, C.P1M, FWV)));
     check("aucun scan pendant tout le scénario", (await evalJSON("T.scans")) === 0);
 
     console.log("Mémoire du firmware : " + memFw + " blocs (budget : " + MEMORY_BUDGET_BLOCKS + " ; un Puck.js en a ~2500 au total)");
@@ -173,7 +187,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     await noErrors("même firmware, relancé en configuration XIAO", 'eval(require("Storage").read("kctag-dist.js"))', 500);
     check("XIAO : puissance d'émission +8 dBm, nom KC-Xiao", (await evalJSON("[T.tx, T.adv.name]")).join() === "8,KC-Xiao");
     check("XIAO : trame avec la référence -67 dBm (0xBD)",
-      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0, -67)) && (await evalJSON("T.adv.manufacturerData[5]")) === 0xBD);
+      JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0, -67, FWV)) && (await evalJSON("T.adv.manufacturerData[5]")) === 0xBD);
     check("XIAO : bouton sur D2, tirage interne, front descendant, jamais BTN",
       (await evalJSON('[T.btnPin==String(D2), T.btnPin!=String(BTN), T.btnOpts.edge, T.pm.some(function(x){return x[0]==String(D2)&&x[1]=="input_pullup"})]')).join() === "true,true,falling,true");
     check("XIAO : piézo entre D1 et D0, D0 tenue à 0", (await evalJSON("[T.dw[String(D0)], T.dw[String(D1)]]")).join() === "0,0");
@@ -196,6 +210,78 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     check("XIAO : batterie à 3,3 V (10 %) → flash d'état puis double flash rouge",
       JSON.stringify(await evalJSON("[T.pulses, T.pulseVals]")) === JSON.stringify([[["green", 40], ["red", [40, 150, 40]]], [1, 1]]));
     check("XIAO : aucun scan, aucun timer au repos", (await evalJSON("T.scans")) === 0 && (await timers()) === 0);
+
+    // ════ Mise à jour par la montre : prélude, blocs, contrôle, bascule ══════
+    console.log("— mise à jour par la montre —");
+    await send('global.KC_BOARD=undefined;global.Bluetooth={print:function(t){T.bt+=t;}};E.reboot=function(){T.reboot++;};');
+    const b64 = (off) => LEAN.subarray(off, off + 384).toString("base64");
+    const file = (name) => evalJSON('(function(f){return f===undefined?null:[f.length,E.CRC32(f)]})(require("Storage").read(' + JSON.stringify(name) + '))');
+    // Installe un firmware « en service » (.bootcde), appairé, puis envoie le prélude comme le fait la montre
+    const prepare = async (label, fwFile) => {
+      await send('T.upd=false;T.ci();T.timers={};delete global.UPD;T.bt="";T.reboot=0;T.dw={};' +
+        'require("Storage").write(".bootcde",require("Storage").read(' + JSON.stringify(fwFile) + '));' +
+        'require("Storage").writeJSON("kctag.json",{owner:' + OWNER + '});require("Storage").erase("kctag.new")', 400);
+      await noErrors(label + " : firmware en service démarré", 'eval(require("Storage").read(".bootcde"))', 500);
+      await send("T.upd=true");
+      await noErrors(label + " : prélude accepté", PRELUDE.join("\n\x10"), 600);
+      await noErrors(label + " : début du transfert", "UPD.b(" + LEAN.length + ")", 300);
+      check(label + " : balise prête, LED bleue clignotante à 200 ms, chien de garde armé",
+        (await evalJSON('[T.bt, T.timers[Object.keys(T.timers).filter(function(k){return k[0]=="i"})[0]], Object.keys(T.timers).length]')).join() === "KC:R;,200,2");
+    };
+    const sendBlocks = async () => {
+      for (let off = 0; off < LEAN.length; off += 384) await send('UPD.w(' + off + ',"' + b64(off) + '")', 60);
+      await sleep(300);
+      return evalJSON("T.bt");
+    };
+    const acks = "KC:R;" + Array.from({ length: Math.ceil(LEAN.length / 384) }, (_, i) => "KC:A" + i * 384 + ";").join("");
+    const OLD = [LEAN.length, MANIFEST.crc];
+
+    // Balise déjà installée (version 0, sans connaissance de la mise à jour), puis balise de la version courante
+    let v0 = null;
+    try { v0 = cp.execFileSync("git", ["show", V0_COMMIT + ":firmware/puck/dist/kc-tag.js"], { cwd: __dirname, stdio: ["ignore", "pipe", "ignore"] }); } catch (e) {}
+    if (!v0) console.log("  (firmware version 0 indisponible : git ou le commit " + V0_COMMIT + " manquent, essai sauté)");
+    else await emu.upload("kctag-v0.js", (() => { const f = path.join(require("os").tmpdir(), "kctag-v0-" + process.pid + ".js"); fs.writeFileSync(f, v0); return f; })());
+    for (const [label, fwFile] of (v0 ? [["version 0", "kctag-v0.js"]] : []).concat([["version " + FWV, "kctag-dist.js"]])) {
+      await prepare(label, fwFile);
+      const before = await file(".bootcde");
+      check(label + " : chaque bloc est acquitté", (await sendBlocks()) === acks);
+      check(label + " : firmware en service intact pendant le transfert", (await file(".bootcde")).join() === before.join());
+      await noErrors(label + " : fin du transfert", "UPD.e(" + MANIFEST.crc + ")", 500);
+      check(label + " : succès annoncé, .bootcde remplacé par le nouveau firmware, fichier temporaire effacé",
+        (await evalJSON("T.bt")).endsWith("KC:OK;") && (await file(".bootcde")).join() === OLD.join() && (await file("kctag.new")) === null);
+      check(label + " : LED verte allumée, bleue éteinte", (await evalJSON("[T.dw[String(LED2)],T.dw[String(LED3)],T.dw[String(LED1)]]")).join() === "1,0,0");
+      check(label + " : bracelet propriétaire conservé", (await evalJSON('require("Storage").readJSON("kctag.json",1).owner')) === OWNER);
+      check(label + " : pas de redémarrage avant 3 s", (await evalJSON("T.reboot")) === 0);
+      await sleep(3200);
+      check(label + " : redémarrage après 3 s", (await evalJSON("T.reboot")) === 1);
+      await send("T.upd=false;T.ci();T.timers={};delete global.UPD");
+      await noErrors(label + " : le nouveau firmware démarre", 'eval(require("Storage").read(".bootcde"))', 500);
+      check(label + " : après redémarrage, version " + FWV + " publiée et propriétaire inchangé",
+        JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(OWNER, C.P1M, FWV)));
+    }
+
+    // Données corrompues : le firmware en service reste en place
+    await prepare("somme de contrôle fausse", "kctag-dist.js");
+    const kept = await file(".bootcde");
+    await sendBlocks();
+    await send("UPD.e(" + (MANIFEST.crc ^ 1) + ")", 500);
+    check("somme de contrôle fausse : échec annoncé, .bootcde intact, fichier temporaire effacé, LED rouge",
+      (await evalJSON("T.bt")).endsWith("KC:FC;") && (await file(".bootcde")).join() === kept.join() && (await file("kctag.new")) === null &&
+      (await evalJSON("[T.dw[String(LED1)],T.dw[String(LED2)],T.dw[String(LED3)]]")).join() === "1,0,0");
+    await sleep(3200);
+    check("somme de contrôle fausse : redémarrage sur l'ancien firmware", (await evalJSON("T.reboot")) === 1);
+
+    // Transfert interrompu : 15 s sans bloc
+    await prepare("transfert interrompu", "kctag-dist.js");
+    await send('UPD.w(0,"' + b64(0) + '")', 200);
+    await sleep(14000);
+    check("transfert interrompu : rien avant 15 s", (await evalJSON("T.bt")) === "KC:R;KC:A0;");
+    await sleep(1500);
+    check("transfert interrompu : échec après 15 s sans bloc, .bootcde intact, fichier temporaire effacé, LED rouge",
+      (await evalJSON("T.bt")).endsWith("KC:FT;") && (await file(".bootcde")).join() === kept.join() && (await file("kctag.new")) === null &&
+      (await evalJSON("T.dw[String(LED1)]")) === 1);
+    check("transfert interrompu : un bloc tardif ou une fin tardive ne changent plus rien",
+      (await send("UPD.e(" + MANIFEST.crc + ")", 300), (await file(".bootcde")).join() === kept.join()));
   } catch (e) {
     emu.fail(e);
   }
