@@ -47,6 +47,7 @@ Contrainte : Espruino sur XIAO est une carte maintenue par la communauté. Seule
 
 | Champ | `PUCKJS` | `XIAOBLE` |
 |---|---|---|
+| `name` (nom Bluetooth) | `KC-Puck` | `KC-Xiao` |
 | `txPower` | 4 | 8 |
 | `refPower` (publiée) | -75 | -67 |
 | `piezo` | `D1`, avec `D2` à 0 | `D1`, avec `D0` à 0 |

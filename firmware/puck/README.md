@@ -14,7 +14,7 @@ Les broches sont définies en tête de `kc-tag.js` (`PIEZO_A`, `PIEZO_B`). Elles
 
 ## Installation
 
-1. Ouvrir l'[Espruino Web IDE](https://www.espruino.com/ide/) dans Chrome et se connecter au Puck (icône Bluetooth en haut à gauche).
+1. Ouvrir l'[Espruino Web IDE](https://www.espruino.com/ide/) dans Chrome et se connecter au Puck (icône Bluetooth en haut à gauche). Une balise déjà installée s'appelle `KC-Puck` (ou `KC-Tag` avec un firmware plus ancien) ; un XIAO s'appelle `KC-Xiao`. Un Puck neuf porte son nom d'origine, `Puck.js xxxx`.
 2. Dans *Settings → Communications*, régler **Save on Send** sur **Direct to Flash (execute code at boot)**.
 3. Ouvrir `firmware/puck/dist/kc-tag.js`. C'est le fichier **généré**, et non `kc-tag.js` à la racine de `puck/`. Vérifier les premières lignes dans l'éditeur : le Web IDE peut garder en mémoire l'ancien contenu d'un fichier déjà ouvert. En cas de doute, vider l'éditeur et y coller le contenu du fichier.
 4. Dans le petit menu à côté du bouton *Send to Espruino*, choisir **Flash** (et non *RAM*), puis cliquer sur *Send to Espruino*. La console affiche `KeepClose balise prete, CRC=0x…`. Un envoi en RAM sature la mémoire du Puck (`LOW_MEMORY`, puis `Can't read property 'C' of undefined`).

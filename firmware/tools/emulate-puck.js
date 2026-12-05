@@ -80,7 +80,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
       JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0, C.P1M)));
     check("Puck.js : référence publiée -75 dBm, bouton intégré, piézo D1/D2, LEDs allumées à 1",
       (await evalJSON("[T.adv.manufacturerData[5], T.btnPin==String(BTN), T.dw[String(D2)], T.dw[String(LED1)]]")).join() === "181,true,0,0");
-    check("advertising 500 ms, maintenu pendant une connexion", (await evalJSON("[T.adv.interval,T.adv.whenConnected]")).join() === "500,true");
+    check("advertising 500 ms, maintenu pendant une connexion, nom KC-Puck", (await evalJSON("[T.adv.interval,T.adv.whenConnected,T.adv.name]")).join() === "500,true,KC-Puck");
     check("puissance d'émission +4 dBm", (await evalJSON("T.tx")) === 4);
     check("service de commande : écriture (4 octets max) + résultat en lecture, UART conservé",
       (await evalJSON("[T.svc[" + SVC + "][" + CMD + "].writable,T.svc[" + SVC + "][" + CMD + "].maxLen,T.svc[" + SVC + "][" +
@@ -171,7 +171,7 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-puck.js").then(asy
     await send('global.KC_BOARD="XIAOBLE";require("Storage").erase("kctag.json");' +
       'T.pulses=[];T.pulseVals=[];T.pwm=[];T.pm=[];T.dw={};T.ledw=[];T.adc=3.7*510/1510/3.3;T.af=false;T.piezo=false;T.btnPin=null;T.result=null;');
     await noErrors("même firmware, relancé en configuration XIAO", 'eval(require("Storage").read("kctag-dist.js"))', 500);
-    check("XIAO : puissance d'émission +8 dBm", (await evalJSON("T.tx")) === 8);
+    check("XIAO : puissance d'émission +8 dBm, nom KC-Xiao", (await evalJSON("[T.tx, T.adv.name]")).join() === "8,KC-Xiao");
     check("XIAO : trame avec la référence -67 dBm (0xBD)",
       JSON.stringify(await evalJSON("T.adv.manufacturerData")) === JSON.stringify(K.encodeTag(0, -67)) && (await evalJSON("T.adv.manufacturerData[5]")) === 0xBD);
     check("XIAO : bouton sur D2, tirage interne, front descendant, jamais BTN",

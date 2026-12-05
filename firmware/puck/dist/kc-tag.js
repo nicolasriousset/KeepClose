@@ -198,6 +198,8 @@ var BOARD = (typeof KC_BOARD !== "undefined") ? KC_BOARD : process.env.BOARD;
 
 /*
  * Ce qui diffère d'une carte à l'autre.
+ *   name      : nom Bluetooth, pour distinguer les cartes dans le Web IDE (la montre, elle, reconnaît
+ *               une balise à sa trame et non à son nom)
  *   txPower   : puissance d'émission, le maximum de la puce
  *   refPower  : signal reçu par la montre à 1 m, publié dans la trame (relevés du 2026-12-05)
  *   piezoA/B  : piézo entre A (signal) et B (maintenue à 0) ; piezoFreq : fréquence la plus efficace
@@ -206,6 +208,7 @@ var BOARD = (typeof KC_BOARD !== "undefined") ? KC_BOARD : process.env.BOARD;
  * Sur le XIAO, Espruino appelle BTN la broche D1, qui est celle du piézo : ne jamais y utiliser BTN.
  */
 var HW = BOARD === "XIAOBLE" ? {
+  name: "KC-Xiao",
   txPower: 8, refPower: -67,
   piezoA: D1, piezoB: D0, piezoFreq: 2900,           // disque de 3 cm : 2 900 Hz, à refaire dans le boîtier
   button: D2, buttonMode: "input_pullup", buttonEdge: "falling",
@@ -214,6 +217,7 @@ var HW = BOARD === "XIAOBLE" ? {
   pairingRssi: C.TAG_PAIRING_RSSI,                   // montre au contact : -38 à -52 dBm mesurés, médiane -41
   battery: xiaoBattery
 } : {
+  name: "KC-Puck",
   txPower: 4, refPower: C.P1M,
   piezoA: D1, piezoB: D2, piezoFreq: 4000,           // broches à confirmer selon la révision du Puck
   button: BTN, buttonMode: undefined, buttonEdge: "rising",
@@ -250,7 +254,7 @@ function onTagEvent(ev, crc) {
 // ── BLE ──────────────────────────────────────────────────────────────────────
 function setAdvertising() {
   NRF.setAdvertising({}, {
-    name: "KC-Tag",
+    name: HW.name,
     manufacturer: C.MFR_ID,
     manufacturerData: KCC.encodeTag(tag.state.owner, HW.refPower),
     interval: ADV_INTERVAL_MS,
