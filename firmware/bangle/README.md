@@ -36,11 +36,17 @@ Pour repartir de zéro : désinstaller l'app depuis l'App Loader (cela supprime 
   - **Ti Poucet** : mettre le guidage en pause, ou le reprendre (depuis l'app).
   - Chaque action est confirmée par une vibration brève. Une vibration longue signale qu'il n'y a aucune balise à faire sonner, ou que la balise est injoignable (au bout de 8 s).
 - **App KeepClose** (lanceur) :
-  - balises triées par distance, batterie de la montre ;
+  - une ligne par balise détectée, avec son identifiant (les 4 derniers chiffres de son adresse), sa distance estimée et son signal lissé en dBm, par exemple `2a:8c 1.2m -60` :
+    - **vert** : balise appairée à portée ;
+    - **rouge** : balise appairée hors de portée ; si elle n'est plus reçue, la ligne donne sa dernière distance et le temps écoulé, par exemple `2a:8c ~6.2m 12s` ;
+    - **bleu** : balise KeepClose reçue mais non appairée (elle ne déclenche ni alerte ni sonnerie) ;
+    - en fin de ligne : `...` connexion en cours, `SON` la balise sonne, `zZ` en sourdine, `OK` atteinte (Ti Poucet) ;
+  - les balises appairées viennent en premier, de la plus proche à la plus lointaine ; l'écran affiche 4 lignes au plus ;
+  - batterie de la montre en haut à droite ;
   - grand bouton d'action en bas (le bouton physique fait la même chose, pour toutes les actions) ;
   - **flèche en haut à gauche** : retour au cadran. Dans l'app, le bouton physique déclenche l'action ; il ne ferme pas l'app (un appui long de 2 s ramène aussi au cadran) ;
   - toucher le haut de l'écran, sous la barre des widgets, pour ouvrir les réglages ;
-  - avec le réglage **Diagnostic** activé, la liste est remplacée par la vue de diagnostic : RSSI brut et lissé de chaque balise (utile pour calibrer), balises vues mais non appairées avec leur signal, nombre de trames reçues, état de la liaison et journal des connexions (étapes, refus de la balise, erreurs). Le même journal se lit dans la console avec `KC.log`.
+  - avec le réglage **Diagnostic** activé, la liste est remplacée par la vue de diagnostic : signal brut et lissé de chaque balise, appairée ou non (utile pour calibrer), nombre de trames reçues, état de la liaison et journal des connexions (étapes, refus de la balise, erreurs). Le même journal se lit dans la console avec `KC.log`.
 - **Réglages** (app, ou *Réglages → Apps → KeepClose*) : Actif, Mode (N.I.C.O. / Ti Poucet), Périmètre (0,5 / 1 / 2 / 5 / 10 / 20 m, 5 m par défaut), Diagnostic (vue de diagnostic de l'app, mémorisé), Nouveau trajet, Oublier balises.
 
 ## À la limite de portée

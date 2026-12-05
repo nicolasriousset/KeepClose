@@ -109,7 +109,8 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     check("commande d'arrêt envoyée", (await evalJSON("T.writes.indexOf(0)>=0")) === true);
     await send("T.reach=false;T.buzz=[]");
     await noErrors("sonnerie vers une balise injoignable", "KC.action()", 300);
-    check("connexion en cours signalée à l'app", (await evalJSON("KC.list()[0].ringPending")) === true);
+    check("connexion en cours signalée à l'app", (await evalJSON("KC.list()[0].ringPending")) === true,
+      await evalJSON("[KC.core.state.ringAddr,KC.core.state.ringOn,KC.linkState(),T.reach,KC.log.slice(-5)]"));
     await sleep(8500);
     check("échec au bout de 8 s : vibration longue, sonnerie abandonnée",
       (await evalJSON("[T.buzz.indexOf(800)>=0, KC.core.nextAction(Date.now())]")).join() === "true,ring");
@@ -123,7 +124,14 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
 
     // ── Widget, app, réglages ───────────────────────────────────────────────
     await noErrors("widget chargé et dessiné", "Bangle.loadWidgets();Bangle.drawWidgets();WIDGETS.keepclose.draw()", 400);
+    // Une balise non appairée (ici un autre émetteur KeepClose) a sa propre ligne, après les balises appairées
+    await send('var iv2=setInterval(function(){T.scan({id:"c0:ff:ee:00:be:ef random",rssi:-58,manufacturer:0xFFFF,manufacturerData:KCC.encodeTag(0)});},200)', 1500);
     await noErrors("app plein écran", 'eval(require("Storage").read("keepclose.app.js"))', 1200);
+    check("app : une ligne par balise, la non appairée en dernier",
+      (await evalJSON('KC.listAll().map(function(b){return b.addr.substr(12,5)+(b.paired?" appairee":" autre")})')).join() === "ee:01 appairee,be:ef autre");
+    check("app : lignes avec identifiant, distance et signal",
+      /^ee:01 \d+(\.\d)?m -\d+ zZ\|be:ef \d+(\.\d)?m -\d+$/.test((await evalJSON("KC.listAll().map(beaconLine)")).join("|")),
+      await evalJSON("KC.listAll().map(beaconLine)"));
     screenshot("1-app-alerte-snoozee");
     await noErrors("app : bouton d'action tactile → sonnerie", 'Bangle.emit("touch",1,{x:88,y:160,type:0})', 1300);
     check("app : la balise sonne", (await tagState()) === "true,true");
@@ -139,10 +147,9 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     await noErrors("réglage Diagnostic activé", "KC.setDiag(true)", 1200);
     check("vue de diagnostic affichée et réglage persisté",
       (await evalJSON("[debug, KC.core.toJSON().diag]")).join() === "true,true");
-    // Une balise non appairée (ici un autre émetteur KeepClose) doit rester visible malgré un journal rempli
-    await send('var iv2=setInterval(function(){T.scan({id:"c0:ff:ee:00:be:ef random",rssi:-58,manufacturer:0xFFFF,manufacturerData:KCC.encodeTag(0)});},200)', 1500);
-    check("balise non appairée listée pour le diagnostic",
-      (await evalJSON('KC.seen().filter(function(b){return !b.paired}).map(function(b){return b.addr.substr(12,5)+" "+b.rssi})')).join() === "be:ef -58");
+    check("vue de diagnostic : mêmes balises, signal brut / lissé",
+      /^ee:01 -\d+\/-\d+\|be:ef -58\/-58$/.test((await evalJSON("KC.listAll().map(beaconLine)")).join("|")),
+      await evalJSON("KC.listAll().map(beaconLine)"));
     screenshot("3-app-debug");
     await send("clearInterval(iv2)");
     await noErrors("app relancée", 'eval(require("Storage").read("keepclose.app.js"))', 1300);

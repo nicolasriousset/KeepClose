@@ -165,11 +165,8 @@
   KC.newTrip = function () { core.newTrip(); tick(); KC.emit("change"); };
   KC.forget  = function () { core.forget(); if (link) link.close(); tick(); KC.emit("change"); };
   KC.list    = function () { return core.list(Date.now()); };
-  // Toutes les balises KeepClose reçues récemment, appairées ou non (diagnostic)
-  KC.seen    = function () {
-    var b = core.state.beacons;
-    return Object.keys(b).map(function (a) { return { addr: a, rssi: b[a].rssi, paired: core.isPaired(a) }; });
-  };
+  // Toutes les balises à afficher : appairées, puis reçues mais non appairées
+  KC.listAll = function () { return core.listAll(Date.now()); };
 
   // ── Démarrage ──────────────────────────────────────────────────────────────
   if (core.state.enabled) startScan();

@@ -216,6 +216,34 @@ test("périmètre réglable, persisté, valeur inconnue → défaut", () => {
   assert.equal(K.createBracelet(OWN, { perimeter: "x" }).toJSON().perimeter, C.PERIMETER_M);
 });
 
+test("affichage : balises non appairées listées après les appairées, la plus proche d'abord, avec distance et signal", () => {
+  const b = bracelet([TAG_A], { perimeter: 5 });
+  let t = 0;
+  for (let i = 0; i < 40; i++, t += 100) {
+    b.onTagFrame(TAG_A, rssiAt(2), tagFrame(OWN), t);
+    b.onTagFrame(TAG_B, rssiAt(4), tagFrame(0), t);    // non appairée, loin
+    b.onTagFrame(TAG_C, rssiAt(1), tagFrame(0), t);    // non appairée, proche
+  }
+  const l = b.listAll(t);
+  assert.deepEqual(l.map((x) => [x.addr, x.paired]), [[TAG_A, true], [TAG_C, false], [TAG_B, false]]);
+  assert.ok(Math.abs(l[1].dist - 1) < 0.01 && Math.abs(l[1].ema - rssiAt(1)) < 0.01);
+  assert.equal(b.list(t).length, 1, "list() reste limitée aux balises appairées");
+});
+
+test("balise non appairée : ni alerte ni sonnerie, et elle disparaît quand elle n'est plus reçue", () => {
+  const b = bracelet([TAG_A], { perimeter: 5 });
+  let t = 0;
+  for (let i = 0; i < 40; i++, t += 100) {
+    b.onTagFrame(TAG_A, rssiAt(2), tagFrame(OWN), t);
+    b.onTagFrame(TAG_B, rssiAt(15), tagFrame(0), t);   // non appairée, très loin
+  }
+  assert.deepEqual(b.tick(t), { ringTarget: null, vibrate: false });
+  assert.equal(b.action(t), "ring");
+  assert.equal(b.tick(t).ringTarget, TAG_A, "seule une balise appairée peut sonner");
+  for (let dt = 0; dt < 8000; dt += 500) { b.onTagFrame(TAG_A, rssiAt(2), tagFrame(OWN), t + dt); b.tick(t + dt); }
+  assert.deepEqual(b.listAll(t + 8000).map((x) => x.addr), [TAG_A]);
+});
+
 test("réglage Diagnostic : désactivé par défaut, mémorisé et rechargé", () => {
   const b = bracelet([]);
   assert.equal(b.toJSON().diag, false);

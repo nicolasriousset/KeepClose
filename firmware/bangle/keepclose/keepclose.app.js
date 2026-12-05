@@ -1,6 +1,8 @@
 /*
  * KeepClose — app plein écran
- *   Haut     : mode, batterie de la montre, balises triées par distance
+ *   Haut     : mode, batterie de la montre, puis une ligne par balise détectée :
+ *              identifiant (fin de l'adresse), distance estimée, signal lissé en dBm, états.
+ *              Vert : appairée à portée ; rouge : appairée hors de portée ; bleu : non appairée.
  *   Bas      : grand bouton d'action (identique à BTN1)
  *   Flèche en haut à gauche : retour au cadran (le bouton physique, lui, déclenche l'action)
  *   Réglage « Diagnostic » : remplace la liste par la vue de diagnostic (RSSI des balises, balises vues
@@ -17,11 +19,20 @@ var debug = false, inMenu = false;   // debug : reflet du réglage « Diagnostic
 var R = Bangle.appRect;
 var ACTION_Y = R.y + R.h - 50;
 
-// Distance estimée ; balise perdue : dernière estimation + secondes depuis la dernière trame
-function fmtDist(b) {
-  if (b.dist !== null) return b.dist.toFixed(1) + " m";
-  if (b.lastDist === null || b.lastDist === undefined) return "hors portee";
-  return "~" + b.lastDist.toFixed(1) + "m " + Math.round(b.age / 1000) + "s";
+// Couleurs des lignes, lisibles sur thème sombre comme sur thème clair (écran à 8 couleurs)
+var COL = g.theme.dark ? { ok: "#0f0", out: "#f00", other: "#0ff" }
+                       : { ok: "#0a0", out: "#f00", other: "#00f" };
+
+function fmtM(d) { return (d < 10 ? d.toFixed(1) : Math.round(d)) + "m"; }
+
+// Ligne d'une balise : identifiant, puis distance et signal lissé ; balise perdue : dernière distance
+// et secondes depuis la dernière trame ; vue de diagnostic : signal brut / lissé
+function beaconLine(b) {
+  var id = b.addr.substr(12, 5);
+  if (debug) return id + " " + (b.rssi === null ? "--" : b.rssi) + "/" + (b.ema === null ? "--" : Math.round(b.ema));
+  if (b.dist !== null) return id + " " + fmtM(b.dist) + " " + Math.round(b.ema) + flags(b);
+  if (b.lastDist === null || b.lastDist === undefined) return id + " hors portee" + flags(b);
+  return id + " ~" + fmtM(b.lastDist) + " " + Math.round(b.age / 1000) + "s" + flags(b);
 }
 
 function flags(b) {
@@ -34,13 +45,10 @@ var LABELS = { disabled: "Desactive", paused: "Pause", resumed: "Reprendre", rin
 
 function actionLabel() { return LABELS[KC.core.nextAction(Date.now())]; }
 
-// Vue débogage : balises vues mais non appairées (fin d'adresse + RSSI brut, seuil de contact rappelé),
-// puis les dernières lignes du journal des connexions, repliées à la largeur de l'écran
+// Vue de diagnostic, sous les lignes des balises : réception, état de la liaison, puis les dernières
+// lignes du journal des connexions, repliées à la largeur de l'écran
 function drawDiag(y) {
   var lines = [], cols = Math.floor((R.w - 8) / 6), age = KC.frameAge();
-  // Balises vues mais non appairées, la plus forte d'abord (3 au plus)
-  var seen = KC.seen().filter(function (b) { return !b.paired; })
-    .sort(function (a, b) { return b.rssi - a.rssi; }).slice(0, 3);
   KC.log.forEach(function (l) {
     for (var i = 0; i < l.length; i += cols) lines.push(l.substr(i, cols));
   });
@@ -50,11 +58,6 @@ function drawDiag(y) {
   y += 9;
   g.drawString("liaison: " + KC.linkState(), R.x + 4, y);
   y += 10;
-  // Toujours affichées, avant le journal : sinon les lignes du journal les chassaient de l'écran
-  seen.forEach(function (b) {
-    g.drawString(b.addr.substr(12, 5) + " " + b.rssi + "dBm non appairee", R.x + 4, y);
-    y += 9;
-  });
   lines.slice(-Math.max(0, Math.floor((ACTION_Y - 2 - y) / 9))).forEach(function (l) {
     g.drawString(l, R.x + 4, y);
     y += 9;
@@ -64,7 +67,7 @@ function drawDiag(y) {
 
 function draw() {
   if (inMenu) return;
-  var s = KC.core.state, list = KC.list();
+  var s = KC.core.state, list = KC.listAll();
   debug = s.diag;
   g.reset().clearRect(R.x, R.y, R.x2, R.y2);
 
@@ -75,13 +78,16 @@ function draw() {
   g.setFontAlign(-1, -1);
   var y = R.y + 26;
   if (!list.length && !debug) g.setFont("Vector", 20).drawString("Aucune balise\nColler 3 s", R.x + 4, y);
-  list.slice(0, 4).forEach(function (b) {
-    var line = debug
-      ? b.addr.substr(12, 5) + " " + (b.rssi === null ? "--" : b.rssi) + "/" + (b.ema === null ? "--" : Math.round(b.ema))
-      : fmtDist(b) + flags(b);
-    g.setColor(b.out ? "#f00" : "#0a0").setFont("Vector", debug ? 18 : 22).drawString(line, R.x + 4, y);
-    y += 24;
+  // Une ligne par balise (4 au plus, 3 en vue de diagnostic), dans une même taille de police,
+  // réduite si la ligne la plus longue dépasse la largeur de l'écran
+  var shown = list.slice(0, debug ? 3 : 4), lines = shown.map(beaconLine), size = 20;
+  g.setFont("Vector", size);
+  while (size > 13 && lines.some(function (l) { return g.stringWidth(l) > R.w - 8; })) g.setFont("Vector", --size);
+  shown.forEach(function (b, i) {
+    g.setColor(!b.paired ? COL.other : b.out ? COL.out : COL.ok).drawString(lines[i], R.x + 4, y);
+    y += 19;
   });
+  y += 2;
   if (debug) y = drawDiag(y);
 
   g.setColor(g.theme.fg).fillRect(R.x + 4, ACTION_Y, R.x2 - 4, R.y2 - 4);

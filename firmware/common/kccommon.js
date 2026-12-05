@@ -254,11 +254,10 @@ exports.createBracelet = function (ownCrc, saved, emit) {
         } else b.pairStart = null;
       }
 
-      // Mesurée dès la demande d'appairage : à la confirmation, la balise n'est pas « hors de portée » faute de mesure
-      if (s.paired[addr] || b.pairPending) {
-        b.ema = exports.ema(b.ema, rssi);
-        b.dist = exports.distance(b.ema);
-      }
+      // Toute balise reçue est mesurée, appairée ou non : l'app affiche aussi les balises non appairées,
+      // et une balise tout juste appairée a déjà une mesure (pas d'alerte parasite à la confirmation).
+      b.ema = exports.ema(b.ema, rssi);
+      b.dist = exports.distance(b.ema);
     },
 
     // La balise a accepté la commande d'appairage
@@ -403,11 +402,26 @@ exports.createBracelet = function (ownCrc, saved, emit) {
       persist();
     },
 
+    // Toutes les balises à afficher : les appairées (cf. list), puis les balises reçues mais non appairées,
+    // la plus proche d'abord. Ces dernières ne servent qu'à l'affichage : ni alerte, ni sonnerie.
+    listAll: function (now) {
+      var others = [];
+      for (var a in s.beacons) {
+        var b = s.beacons[a];
+        if (!s.paired[a] && measured(b, now))
+          others.push({ addr: a, crc: b.crc, paired: false, dist: b.dist, lastDist: b.dist, age: now - b.lastSeen,
+                        rssi: b.rssi, ema: b.ema, out: false, snoozed: false, reached: false,
+                        ringing: false, ringPending: false });
+      }
+      others.sort(function (x, y) { return x.dist - y.dist; });
+      return self.list(now).concat(others);
+    },
+
     // Balises appairées triées (distance croissante, non vivantes en dernier) — pour l'affichage
     list: function (now) {
       return pairedBeacons().sort(function (a, b) { return sortKey(a, now) - sortKey(b, now); })
         .map(function (b) {
-          return { addr: b.addr, crc: b.crc, dist: measured(b, now) ? b.dist : null,
+          return { addr: b.addr, crc: b.crc, paired: true, dist: measured(b, now) ? b.dist : null,
                    lastDist: b.dist, age: b.lastSeen === null ? null : now - b.lastSeen,  // balise perdue : dernière estimation
                    rssi: b.rssi, ema: b.ema, out: updateOut(b, now),
                    snoozed: !!s.snoozed[b.addr], reached: !!s.reached[b.addr],
