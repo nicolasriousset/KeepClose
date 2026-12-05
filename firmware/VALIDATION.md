@@ -7,7 +7,8 @@ Relevés et observations faits sur le vrai matériel (Bangle.js 2, Puck.js, XIAO
 - Montre en app 0.18, embarquant le firmware balise version 1 (7 163 octets allégés).
 - Un XIAO nRF52840 puis un Puck.js, tous deux en version 0 (firmware du commit `5cdaf74`), tenus contre la montre : les deux mises à jour ont abouti au premier essai.
 - La montre écrit donc bien sur la console Bluetooth des deux cartes et en reçoit les réponses, et le remplacement de `.bootcde` suivi d'un redémarrage fonctionne sur les deux.
-- Non relevé : la durée du transfert, la place libre en mémoire flash du Puck.js, la surveillance d'une autre balise pendant le transfert, et les cas d'échec (montre éloignée en cours de transfert).
+- Durée du transfert : moins de 30 s (observation, sans chronométrage), pour un objectif de 60 s.
+- Non relevé : la place libre en mémoire flash du Puck.js, la surveillance d'une autre balise pendant le transfert, et les cas d'échec (montre éloignée en cours de transfert).
 
 ## 2026-12-05 — Espruino sur XIAO nRF52840
 

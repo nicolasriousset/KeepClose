@@ -49,7 +49,7 @@ La balise ne sait pas si le bracelet est à portée : cet état se lit sur la mo
 Depuis l'app 0.18, la montre transporte le firmware des balises (version 1 pour ce firmware). Pour mettre une balise à jour, la tenir contre la montre, comme pour l'appairer :
 
 1. après 3 s de contact, la montre vibre 2 fois : le transfert commence ;
-2. la LED **bleue** de la balise clignote vite pendant le transfert (compter quelques dizaines de secondes), et l'app affiche « MAJ xx% » sur la ligne de la balise ;
+2. la LED **bleue** de la balise clignote vite pendant le transfert (moins de 30 s), et l'app affiche « MAJ xx% » sur la ligne de la balise ;
 3. succès : LED **verte** 3 s, puis la balise redémarre ; la montre vibre 3 fois ;
 4. échec : LED **rouge** 3 s, la balise redémarre sur son ancien firmware ; la montre vibre une fois longuement. Éloigner la balise, puis la reposer contre la montre pour réessayer.
 

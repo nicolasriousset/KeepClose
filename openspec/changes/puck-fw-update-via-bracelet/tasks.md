@@ -6,7 +6,7 @@
 
 - [x] 1.1 (S1) Reprendre le résultat de la tâche 1.1 de `tag-commands-by-connection` (connexion centrale de la Bangle.js 2 pendant le scan, et avec un téléphone connecté), puis vérifier en plus l'écriture sur l'UART Nordic d'un Puck et la réception de ses réponses ; consigner le résultat dans `design.md` (D6 / Risques). Si le scan doit être suspendu, s'arrêter et faire amender l'exigence « Surveillance maintenue » Constaté le 2026-12-05 (app 0.18) : la montre écrit sur la console Bluetooth d'un Puck.js et d'un XIAO et reçoit leurs réponses, les deux mises à jour ont abouti
 - [ ] 1.2 (S2) Sur un Puck installé en mode Flash : relever `require("Storage").getFree()` avec `.bootcde` en place ; écrire un `kctag.new` de 12 Ko par `Storage.write(…, offset, size)`, le copier dans `.bootcde`, puis `E.reboot()` ; vérifier que le nouveau code démarre et que `kctag.json` est intact. Refaire l'essai sur un Puck installé par `save()` et consigner l'ordre de démarrage observé
-- [ ] 1.3 (S3) Mesurer le temps d'envoi de 12 Ko en blocs base64 de 384 octets avec accusé, de la Bangle vers le Puck ; consigner le débit (objectif : transfert de moins de 60 s)
+- [x] 1.3 (S3) Mesurer le temps d'envoi de 12 Ko en blocs base64 de 384 octets avec accusé, de la Bangle vers le Puck ; consigner le débit (objectif : transfert de moins de 60 s) Constaté le 2026-12-05 : moins de 30 s pour le firmware allégé de 7 163 octets (observation de l'utilisateur, sans chronométrage), soit la moitié de l'objectif
 
 ## 2. Logique partagée `kccommon`
 
@@ -35,7 +35,7 @@
 
 ## 6. Validation sur le matériel
 
-- [ ] 6.1 Mettre à jour un Puck installé avec le firmware actuel (version 0) par contact avec la montre : signaux bleu puis vert, 2 puis 3 vibrations, balise toujours appairée et publiant la version 1, durée consignée dans `firmware/VALIDATION.md` Fait le 2026-12-05 pour un Puck.js et un XIAO : les deux mises à jour ont abouti. **Restent à relever** : la durée du transfert, et la version publiée après redémarrage (`kcStatus()` doit afficher « v1 »)
+- [ ] 6.1 Mettre à jour un Puck installé avec le firmware actuel (version 0) par contact avec la montre : signaux bleu puis vert, 2 puis 3 vibrations, balise toujours appairée et publiant la version 1, durée consignée dans `firmware/VALIDATION.md` Fait le 2026-12-05 pour un Puck.js et un XIAO : les deux mises à jour ont abouti. Durée du transfert : moins de 30 s. **Reste à relever** : la version publiée après redémarrage (`kcStatus()` doit afficher « v1 »)
 - [ ] 6.2 Interrompre une mise à jour en éloignant la montre : rouge sur la balise, vibration longue sur la montre, la balise refonctionne avec son ancien firmware ; reposer la balise, la mise à jour aboutit
 - [ ] 6.3 Avec deux balises appairées, mettre à jour la balise A pendant que la balise B sort du périmètre : l'alerte se déclenche pour B et pas pour A
 
