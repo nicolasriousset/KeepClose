@@ -139,7 +139,12 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
     await noErrors("réglage Diagnostic activé", "KC.setDiag(true)", 1200);
     check("vue de diagnostic affichée et réglage persisté",
       (await evalJSON("[debug, KC.core.toJSON().diag]")).join() === "true,true");
+    // Une balise non appairée (ici un autre émetteur KeepClose) doit rester visible malgré un journal rempli
+    await send('var iv2=setInterval(function(){T.scan({id:"c0:ff:ee:00:be:ef random",rssi:-58,manufacturer:0xFFFF,manufacturerData:KCC.encodeTag(0)});},200)', 1500);
+    check("balise non appairée listée pour le diagnostic",
+      (await evalJSON('KC.seen().filter(function(b){return !b.paired}).map(function(b){return b.addr.substr(12,5)+" "+b.rssi})')).join() === "be:ef -58");
     screenshot("3-app-debug");
+    await send("clearInterval(iv2)");
     await noErrors("app relancée", 'eval(require("Storage").read("keepclose.app.js"))', 1300);
     check("vue de diagnostic toujours active après relance de l'app", (await evalJSON("debug")) === true);
     await noErrors("réglages ouverts depuis l'app (haut de l'écran)", 'Bangle.emit("touch",1,{x:88,y:30,type:0})', 1500);

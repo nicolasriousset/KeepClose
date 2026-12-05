@@ -38,9 +38,9 @@ function actionLabel() { return LABELS[KC.core.nextAction(Date.now())]; }
 // puis les dernières lignes du journal des connexions, repliées à la largeur de l'écran
 function drawDiag(y) {
   var lines = [], cols = Math.floor((R.w - 8) / 6), age = KC.frameAge();
-  KC.seen().forEach(function (b) {
-    if (!b.paired) lines.push(b.addr.substr(12, 5) + " " + b.rssi + "dBm vue (contact>=" + require("kccommon").C.PAIRING_RSSI + ")");
-  });
+  // Balises vues mais non appairées, la plus forte d'abord (3 au plus)
+  var seen = KC.seen().filter(function (b) { return !b.paired; })
+    .sort(function (a, b) { return b.rssi - a.rssi; }).slice(0, 3);
   KC.log.forEach(function (l) {
     for (var i = 0; i < l.length; i += cols) lines.push(l.substr(i, cols));
   });
@@ -50,7 +50,12 @@ function drawDiag(y) {
   y += 9;
   g.drawString("liaison: " + KC.linkState(), R.x + 4, y);
   y += 10;
-  lines.slice(-Math.floor((ACTION_Y - 2 - y) / 9)).forEach(function (l) {
+  // Toujours affichées, avant le journal : sinon les lignes du journal les chassaient de l'écran
+  seen.forEach(function (b) {
+    g.drawString(b.addr.substr(12, 5) + " " + b.rssi + "dBm non appairee", R.x + 4, y);
+    y += 9;
+  });
+  lines.slice(-Math.max(0, Math.floor((ACTION_Y - 2 - y) / 9))).forEach(function (l) {
     g.drawString(l, R.x + 4, y);
     y += 9;
   });

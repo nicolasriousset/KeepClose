@@ -10,3 +10,4 @@
 0.10: Scan arrêté explicitement avant chaque relance (après une connexion à une balise, la montre ne recevait plus aucune trame)
 0.11: Limite de portée : balise perdue après 10 s sans trame (au lieu de 6), retour à portée confirmé par 3 trames en 5 s ; plus de vibration au démarrage ou au changement d'app tant que la balise n'est pas réellement perdue
 0.12: App : flèche de retour vers le cadran ; vue de diagnostic activée par le réglage « Diagnostic » (mémorisé) au lieu d'un glissement
+0.13: Vue de diagnostic : les balises vues non appairées restent affichées quand le journal est rempli (elles étaient chassées de l'écran)
