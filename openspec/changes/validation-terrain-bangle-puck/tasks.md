@@ -21,7 +21,7 @@ Depuis le change `tag-commands-by-connection`, la balise n'écoute plus la radio
 
 ## 3. Calibration
 
-- [ ] 3.1 (5.1) Mesurer avec l'écran de débogage, Puck à +4 dBm, le RSSI lissé à 0,5 / 1 / 2 / 3 / 5 m face à la balise puis dos à la balise ; reporter P1M et n dans `kccommon.js` et l'effet du corps en écran dans `VALIDATION.md`
+- [ ] 3.1 (5.1) Mesurer, Puck à +4 dBm, le RSSI lissé à 0,5 / 1 / 2 / 3 / 5 m face à la balise puis dos à la balise ; reporter P1M et n dans `kccommon.js` et l'effet du corps en écran dans `VALIDATION.md`. Fait le 2026-12-05 pour la mesure face à la balise, de 0,05 à 7 m (P1M = −75 dBm, n = 1,4, app 0.15) ; **reste la mesure dos à la balise** (corps en écran)
 - [ ] 3.2 (5.1) Mesurer le RSSI au contact et fixer `PAIRING_RSSI` ; vérifier qu'un appairage n'aboutit pas à 20 cm sans contact
 
 ## 4. Validation de bout en bout

@@ -134,7 +134,8 @@ require("./lib/espruino-emu").start(process.argv[2], "emulate-bangle.js").then(a
       await evalJSON("KC.listAll().map(beaconLine)"));
     screenshot("1-app-alerte-snoozee");
     await noErrors("app : bouton d'action tactile → sonnerie", 'Bangle.emit("touch",1,{x:88,y:160,type:0})', 1300);
-    check("app : la balise sonne", (await tagState()) === "true,true");
+    check("app : la balise sonne", (await tagState()) === "true,true",
+      await evalJSON("[KC.core.state.ringAddr,KC.core.state.ringOn,KC.linkState(),KC.core.nextAction(Date.now()),KC.log.slice(-5)]"));
     await sleep(1100);   // laisse l'app se redessiner
     screenshot("2-app-sonnerie");
     check("app ouverte : le code boot ne double pas l'action", (await evalJSON("KC.appOpen")) === true);

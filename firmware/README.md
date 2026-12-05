@@ -7,7 +7,8 @@
 | `bangle/keepclose/` | App bracelet Bangle.js 2 (`boot`, `link`, `wid`, `app`, `settings`, `metadata.json`) — voir [bangle/README.md](bangle/README.md) |
 | `puck/kc-tag.js` | Source du firmware balise Puck.js — voir [puck/README.md](puck/README.md) |
 | `puck/dist/kc-tag.js` | Firmware balise **à envoyer** au Puck (généré) |
-| `tools/` | Build et simulation |
+| `tools/` | Build, simulation, émulation, et `xiao-range-test/` (sketch Arduino de test de portée pour XIAO nRF52840) |
+| `VALIDATION.md` | Relevés et observations faits sur le vrai matériel |
 
 L'ancien firmware Arduino (XIAO BLE nRF52840) est archivé dans `../legacy/xiao-firmware/`.
 

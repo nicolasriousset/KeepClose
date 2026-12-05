@@ -23,12 +23,14 @@ var C = {
   RESULT_OK:       0x00,
   RESULT_REFUSED:  0x01,
 
-  // Calibration RSSI — P1M et n mesurés sur Bangle.js 2 / Puck.js (tâche 5.1) ; PAIRING_RSSI encore hérité du XIAO
+  // Calibration RSSI — P1M et n mesurés sur Bangle.js 2 / Puck.js le 2026-12-05 (firmware/VALIDATION.md) ;
+  // PAIRING_RSSI encore hérité du XIAO
   PAIRING_RSSI:    -38,    // dBm, seuil "au contact"
   PAIRING_MS:      3000,   // durée de contact requise
   TAG_PAIRING_RSSI: -50,   // dBm, "au contact" mesuré par la balise sur la connexion — provisoire, à calibrer (spike S3)
-  P1M:             -72,    // RSSI lissé à 1 m — mesuré −76 à 0 dBm (2026-11-30), +4 dB pour l'émission Puck à +4 dBm ; à remesurer
-  PATH_LOSS_N:     1.4,    // ajusté sur 0,1 / 0,2 / 1 / 3 / 5 m : −60 / −67 / −75,6 / −82,3 / −85,6 dBm
+  P1M:             -75,    // RSSI lissé à 1 m, Puck.js à +4 dBm, bras dégagé : régression sur 0,5 à 7 m → −74,7 dBm
+                           // (−72 auparavant : distances surestimées d'environ 50 %). Un XIAO à +8 dBm donnerait −67.
+  PATH_LOSS_N:     1.4,    // même régression : 1,38 pour le Puck.js, 1,40 pour le XIAO
   EMA_ALPHA:       0.1,
 
   ALIVE_MS:        6000,   // balise vue récemment
